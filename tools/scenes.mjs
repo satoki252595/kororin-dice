@@ -103,6 +103,7 @@ export const scenes = [
   { label: 'book-cast', sheet: true, setup: async (p) => { await home(p); await p.evaluate(() => window.__dbg.book('cast')); } },
   { label: 'share', sheet: true, setup: async (p) => { await home(p); await p.evaluate(() => { const i = new Image(); i.src = window.__dbg.photo(); i.style.cssText = 'position:absolute;inset:0;margin:auto;width:100%;z-index:60;background:#222'; document.body.append(i); return i.decode(); }); } },
   { label: 'rocks', setup: async (p) => { await p.evaluate(() => window.__dbg.play({ stake: 8, leader: 'pao' })); await step(p, 150); } },
+  { label: 'pause-full', sheet: true, setup: async (p) => { await p.evaluate(() => { const d = window.__dbg; d.edit({ done: 9 }); d.jump(5, { map: true, leader: 'buu', stake: 3, seed: 3 }); }); await step(p, 120); await p.locator('.gs-hud .gs-btn').nth(1).tap(); } },
   { label: 'golden', setup: async (p) => { await p.evaluate(() => { window.__dbg.play({ leader: 'usa' }); window.__dbg.gild(1); }); await step(p, 150); } },
   { label: 'golden-pop', setup: async (p) => { await p.evaluate(() => { window.__dbg.play({ leader: 'usa' }); window.__dbg.gild(1); }); await step(p, 150); await best(p, true); await step(p, 74); } },
   { label: 'title', play: false, sheet: true },

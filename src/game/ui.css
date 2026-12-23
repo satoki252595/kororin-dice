@@ -186,7 +186,7 @@
 .k-home .panel { position: absolute; left: calc(var(--gs-col-x, 0px) + var(--gs-col-w, 100%) / 2); transform: translateX(-50%); bottom: calc(var(--gs-safe-bottom, 0px) + 14px); width: min(400px, calc(var(--gs-col-w, 100%) - 24px)); display: flex; flex-direction: column; gap: 9px; cursor: default; }
 .k-home .day { display: flex; align-items: center; gap: 10px; padding: 7px 14px 9px; border-radius: 24px; text-align: left; background: #fffaf0; box-shadow: 0 0 0 3px #ffb800, 0 5px 0 2px #d98a00; }
 .k-home .day .txt { flex: 1; min-width: 0; }
-.k-home .date { font-size: 13px; line-height: 1.3; color: #d4145a; }
+.k-home .date { font-size: 13px; line-height: 1.3; color: #d4145a; white-space: nowrap; }
 .k-home .date span { margin-left: 9px; color: #6a4fb0; }
 .k-home .day .name { font-size: 19px; line-height: 1.25; }
 .k-home .day .name i { font-style: normal; margin-left: 5px; color: #2fae3a; }
@@ -276,8 +276,9 @@
 .gs-overlay.gs-resume { font-family: var(--font); font-weight: 900; background: rgba(59, 36, 112, .62) !important; }
 .gs-overlay.gs-resume .gs-label { background: linear-gradient(#ff6fa8, #f0367c); box-shadow: 0 0 0 4px #fff, 0 8px 0 2px #a3104c; font-size: 25px; }
 .k-pause { width: min(340px, calc(var(--gs-col-w, 375px) - 32px)); display: flex; flex-direction: column; gap: 10px; }
-.k-pause .list { display: flex; flex-direction: column; gap: 5px; text-align: left; }
-.k-pause .list div { display: flex; align-items: center; gap: 9px; font-size: 15px; padding: 3px 10px 3px 4px; border-radius: 20px; background: #fff; color: var(--ink); }
+.k-pause .list { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; text-align: left; }
+.k-pause .list div { min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.25; padding: 3px 7px 3px 4px; border-radius: 20px; background: #fff; color: var(--ink); }
+.k-pause .list div, .k-pause button { word-break: keep-all; }
 .k-pause .list img { width: 34px; height: 34px; }
 .k-pause .row { display: flex; gap: 8px; margin-top: 4px; }
 .k-pause button { flex: 1; min-height: 48px; padding: 4px 2px; border: 0; border-radius: 18px; font: 900 13px/1.3 var(--font); color: var(--ink); background: #fff; box-shadow: 0 4px 0 rgba(20, 10, 60, .4); }
@@ -297,8 +298,8 @@
 .k-pause .info { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; font-size: 13px; }
 .k-pause .info span { padding: 3px 11px 4px; border-radius: 13px; background: #fff3a8; color: var(--ink); }
 @media (max-height: 600px) { .k-sheet { padding: 8px 14px 14px; } .k-sheet .team { display: none; } .k-sheet .head { font-size: 17px; } .k-sheet .stars { font-size: 16px; } }
-@media (max-width: 350px) { .k-orderbar .k-order img { width: 19px; height: 19px; } .k-orderbar { padding: 0 8px; } .k-home .rule { font-size: 12px; } .k-book .tabs button { font-size: 13px; } .k-isle .words { font-size: 13px; } .k-sheet .next b { font-size: 14px; } .k-sheet .next span { font-size: 12px; } }
-@media (max-height: 600px) { .k-pause { gap: 7px; } .k-pause .list { gap: 3px; } .k-pause .list div { font-size: 14px; padding: 1px 9px 1px 3px; } .k-pause .list img { width: 30px; height: 30px; } .k-card { height: clamp(88px, 18vh, 100px); } .k-gifts { gap: 7px; } .k-card .txt { font-size: 16px; } }
+@media (max-width: 350px) { .k-pause .row { gap: 5px; } .k-pause button { font-size: 11px; white-space: nowrap; } .k-pause button b { font-size: 12.5px; } .k-orderbar .k-order img { width: 18px; height: 18px; } .k-orderbar .k-order i { font-size: 8px; } .k-orderbar .k-order i:last-child { font-size: 12px; margin: 0; } .k-orderbar { padding: 0 7px; } .k-home .k-logo { padding-left: 24px; } .k-home .date { font-size: 12px; } .k-home .date span { margin-left: 5px; } .k-home .day { padding: 7px 10px 9px 12px; gap: 6px; } .k-book .two .cell { grid-template-columns: 52px 1fr; padding: 4px; font-size: 12.5px; } .k-book .two .cell img { width: 60px; } .k-book .two .cell em { font-size: 12px; } .k-home .rule { font-size: 12px; } .k-book .tabs button { font-size: 13px; } .k-isle .words { font-size: 13px; } .k-sheet .next b { font-size: 14px; } .k-sheet .next span { font-size: 12px; } }
+@media (max-height: 600px) { .k-pause { gap: 7px; } .k-pause .list { gap: 3px; } .k-pause .list div { font-size: 12px; padding: 1px 6px 1px 3px; } .gs-overlay.gs-resume .gs-label { padding: 9px 26px 11px; font-size: 22px; } .k-pause .info span { padding: 1px 11px 2px; } .k-pause .how { font-size: 12px; } .k-pause .list img { width: 30px; height: 30px; } .k-card { height: clamp(88px, 18vh, 100px); } .k-gifts { gap: 7px; } .k-card .txt { font-size: 16px; } }
 @media (max-width: 350px) { .k-card .txt { font-size: 14px; padding: 0 4px 0 7px; } .k-card .icon { width: 30px; height: 30px; } .k-card .chip.up { font-size: 13px; padding-right: 7px; } .k-shelf { gap: 1px; } .k-shelf span.got { width: 27px; } .k-shelf span { width: 17px; } .k-shelf span img { width: 28px; height: 28px; } .k-shelf em { font-size: 15px; padding: 0 4px; } .k-shelf em + span.boss { width: 0; overflow: hidden; } }
 @media (prefers-reduced-motion: reduce) { .k-ui *, .k-logo span { animation-duration: .01s !important; animation-iteration-count: 1 !important; } .k-ui .k-arm { animation-duration: .6s !important; } }
 

@@ -320,7 +320,7 @@ export class Ui {
     this.text(e, w.text);
     e.classList.remove('off');
     const wide = e.offsetWidth + w.size * 0.5;
-    this.word = { ...w, age: 0, scale: Math.min(1, (this.W - 20) / wide) };
+    this.word = { ...w, age: 0, scale: Math.min(1, (this.W - 34) / wide) };
     this.poseWord();
   }
   private poseWord(): void {

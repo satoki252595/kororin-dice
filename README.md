@@ -40,6 +40,20 @@ Debug: `?dbg=1`, then `__dbg.jump(1..6)`, `.bot(name)`, `.grant([ids])`, `.offer
 canvas, one bitmap (the game), small canvases; `state().films` and `state().ui.film` tell what happened.
 Cards and sheets take no press that began in their first 0.6 s: scripts must wait, `__dbg.act` need not.
 
+What a player can find is data, one row each:
+
+| what | where |
+|---|---|
+| island twists, leaders, flags | `src/sim/ext-data.ts` (rules in `core.ts`) |
+| gifts | `GIFTS` in `src/sim/core.ts` |
+| accessories and when they come | `src/art/accessories.ts`, `RULESET` in `src/game/progress.ts` |
+| island of the day, save, what opens when | `src/game/progress.ts` (no DOM, no clock: tested with numbers) |
+
+Every twist, leader and flag has rows in `tools/bots/gates.json`; a bot policy takes them after an
+"@": `human:think@force=ice`, `plan:think@leader=usa,stake=3,map=star`.
+To look at one: `?dbg=1`, then `__dbg.play({ map: true, leader: 'usa', stake: 2 })`,
+`__dbg.jump(3, { force: 'cloud' })`, `__dbg.home()`, `__dbg.book('wear')`; `&day=2026-12-24` sets the day.
+
 **After a change of the rules raise `RULES` in `src/sim/core.ts`**: a saved run is replayed from its commands.
 Browsers for the tests: `npx playwright install chromium webkit`. Rendering sound needs `ffmpeg`.
 

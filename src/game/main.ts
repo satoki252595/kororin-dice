@@ -297,7 +297,7 @@ class Kororin implements Game {
   /** Twist, leader and flag of this run in words, for the pause. */
   rules(): string[] {
     const { S, plan } = this.show, t = S.isl.twist;
-    return [...(t ? [TWISTS[t.id].words] : []), ...(plan.leader ? [`${leaderName(plan.leader)}：${LEADERS[plan.leader]!.words}`] : []), ...STAKES.slice(0, plan.stake).map((s) => s.words)];
+    return [...(t ? [TWISTS[t.id].words] : []), ...(plan.leader ? [`${leaderName(plan.leader)}：${LEADERS[plan.leader]!.words}`] : []), ...(plan.stake ? [`はた ${plan.stake}：${STAKES[plan.stake - 1]!.words}`] : [])];
   }
   seed = (): number => this.show.seed;
   stage = (): number => this.show.S.island + 1;
@@ -629,7 +629,7 @@ function pauseScreen(app: App<SaveData>): HTMLElement {
   if (d.done) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.innerHTML = '<b>ホーム</b>つづきは あとで';
+    b.innerHTML = '<b>ホーム</b>とっておく';
     b.addEventListener('click', () => {
       app.resume();
       g.goHome();
