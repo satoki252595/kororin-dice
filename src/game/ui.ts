@@ -2,12 +2,13 @@
 import { CALM, JOY, SPECIES } from '../art/cast';
 import { CFG, LEADERS, teamCounts, teamIdOf, teamMult } from '../sim/core';
 import { itemName } from '../art/accessories';
+import { THEMES } from '../art/world';
 import { bar, button, el, flagPic, stars } from './dom';
 import type { GiftArt } from './giftart';
 import { full, giftColor, giftText, goalText, short, spoken } from './gifts';
 import { clamp } from './layout';
 import type { Pics } from './pics';
-import { LEADER_IDS, type Next, type Outcome } from './progress';
+import { LEADER_IDS, leaderName, type Next, type Outcome, type Rec } from './progress';
 import './ui.css';
 
 const HEART = '<svg class="heart" viewBox="0 0 24 24"><path d="M12 21C5 15 2 12 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4-3 7-10 13z" fill="#ff3d7f" stroke="#fff" stroke-width="2.500"/></svg>';
@@ -46,6 +47,11 @@ export interface IsleCard {
   mine: boolean;
   goal: number;
 }
+/** Who holds the record. */
+const recName = (r: Rec): string => (r.kind === 'leader' ? `${leaderName(r.id)} リーダー` : r.kind === 'flag' ? (r.id === '0' ? 'はた なし' : `はた ${r.id}`) : THEMES.find((t) => t.id === r.id)?.name ?? 'しま');
+/** Warm words for how near the goal was. */
+const nearWords = (share: number): string => (share >= 0.8 ? 'あと ちょっと だったね！' : share >= 0.5 ? 'はんぶん こえたよ！' : 'つぎは もっと いける！');
+
 export interface ResultCard {
   win: boolean;
   score: number;
@@ -523,12 +529,13 @@ export class Ui {
   }
   showResult(o: ResultCard): void {
     const { out } = o, before = out.dayBest ?? out.before;
-    const near = o.win ? '' : `<div class="near">しま ${o.island} の めあてまで あと ${short(o.short)}</div>`;
+    const near = o.win ? '' : `<div class="near">しま ${o.island} の めあてまで あと ${short(o.short)}${bar(o.share)}</div>`;
+    const recs = out.recs.length ? `<div class="recs"><span>${out.recs.map(recName).join('・')} しんきろく！</span></div>` : '';
     const team = o.team.map((id) => `<img alt="${giftText(id)}" src="${this.art.icon(id)}">`).join('');
     const best = o.score <= 0 ? '' : out.isBest ? `${o.day ? 'きょうの ' : ''}しんきろく！` : `${o.day ? 'きょうの ' : ''}さいこう ${spoken(Math.max(before, o.score))}`;
     this.openSheet(
-      `<div class="head">${o.win ? 'おうさまの おまつり！' : 'おうさまも にっこり！'}<span class="stars">${stars(o.cleared)}</span></div><div class="big">${spoken(o.score)}</div>` +
-        `<div class="best${out.isBest && o.score > 0 ? ' new' : ''}">${best}${out.stamp ? '<i>スタンプ +1</i>' : ''}</div>${near}<div class="team">${team}</div>${out.next ? this.nextRow(out.next) : ''}`,
+      `<div class="head">${o.win ? 'おうさまの おまつり！' : nearWords(o.share)}<span class="stars">${stars(o.cleared)}</span></div><div class="big">${spoken(o.score)}</div>` +
+        `<div class="best${out.isBest && o.score > 0 ? ' new' : ''}">${best}${out.stamp ? '<i>スタンプ +1</i>' : ''}</div>${recs}${near}<div class="team">${team}</div>${out.next ? this.nextRow(out.next) : ''}`,
       [{ cls: 'k-btn blue wait', html: 'みせる', run: () => this.hooks.share() }, { cls: 'k-btn pink wide', html: 'もういちど', run: () => this.hooks.again() }],
     );
     const big = this.sheet!.querySelector<HTMLElement>('.big')!;

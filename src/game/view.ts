@@ -543,6 +543,11 @@ export class View {
     const up = L.worldAt(L.W / 2, L.safeTop + 84, 2.5);
     if (up) this.parts.fly('petal', this.P.set(c.x, FACE_Y + 0.2, c.z), up, { n: count, life: 0.4, size: 0.5, color: n % 2 ? '#ff86c0' : '#ff5fa8' });
   }
+  /** Where the face of the King is on the page, from his ears to his chin; null = he is not there. */
+  kingFace(): { top: number; bottom: number } | null {
+    const k = this.king, L = this.layout, s = this.kingSize;
+    return k && { top: L.screenOf(k.x, DIE.h * s, k.z).y, bottom: L.screenOf(k.x, 0.12 * s, k.z + (DIE.d / 2) * s).y };
+  }
   flowerAt(n: number): { x: number; y: number } {
     const c = this.layout.cells[this.flowers[n]!.cell]!;
     return this.layout.screenOf(c.x, 0.05, c.z + 0.3);

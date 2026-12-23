@@ -37,6 +37,19 @@ for (const size of [{ width: 320, height: 568 }, { width: 375, height: 549 }, { 
       });
       expect(r.bad).toEqual([]);
       expect(r.n).toBeGreaterThan(run_ ? 4 : 10);
+      // nothing runs over the edge of the panel, whatever the flag says
+      const wide = await run(page, (d) => {
+        const out: number[] = [];
+        for (let n = 0; n < 9; n++) {
+          d.edit({ stake: 8, flag: n, run: null });
+          document.querySelector<HTMLElement>('.k-home .leaders button')?.click();
+          const own = document.querySelector('.k-home .own')!.getBoundingClientRect();
+          for (const e of document.querySelectorAll('.k-home .own *')) if (e.getBoundingClientRect().width && (e.getBoundingClientRect().right > own.right || e.getBoundingClientRect().left < own.left)) out.push(n);
+        }
+        return out;
+      }, 0);
+      expect(run_ ? [] : wide).toEqual([]);
+      if (!run_) await run(page, (d) => d.edit({ stake: 2, flag: 0 }), 0);
       expect(r.link).toBeLessThanOrEqual(48);
       expect(r.link).toBeGreaterThanOrEqual(44);
       const b = (await page.locator(run_ ? '[data-play=resume]' : '[data-play=day]').boundingBox())!;
@@ -48,6 +61,76 @@ for (const size of [{ width: 320, height: 568 }, { width: 375, height: 549 }, { 
     });
   }
 }
+
+for (const size of [{ width: 320, height: 568 }, { width: 375, height: 549 }, { width: 402, height: 714 }]) {
+  test(`two record lines cover nobody and nothing at ${size.width}x${size.height}`, async ({ page }, info) => {
+    test.skip(!info.project.name.endsWith('375x549'), 'brings its own sizes');
+    await page.setViewportSize(size);
+    await open(page);
+    await startGame(page);
+    // the longest names, a new accessory and a stamp; won with flag and leader, then lost with two islands
+    for (const lost of [false, true]) {
+      const top = await run(page, (d, l) => {
+        d.freeze(true);
+        d.edit({ done: 12, wins: 3, stake: 8, best: 9e15, gold: 1, got: [], flags: { 1: 5 }, leads: { nyan: 5 } });
+        if (l) d.play({ seed: 4, recs: ['okashi', 'hara'] });
+        else d.jump(6, { seed: 5, leader: 'nyan', stake: 1 });
+        for (let i = 0; i < 6000 && d.state().phase !== 'over'; i++) {
+          const s = d.state() as unknown as { phase: string; ready: boolean; rolling: boolean; corePhase: string; board: number[]; lit: number[] };
+          if (s.phase === 'miss') d.act({ type: 'again' });
+          else if (s.ready && !s.rolling) d.act({ type: 'throw', slot: 1, cell: s.corePhase === 'king' ? 19 : s.board.findIndex((v, k) => v >= 0 && !s.lit.includes(k)) });
+          d.step(3);
+        }
+        d.step(90);
+        d.freeze(false);
+        return (d.state() as unknown as { king: { top: number; bottom: number } }).king;
+      }, lost);
+      const recs = page.locator('.k-sheet .recs span');
+      await expect(recs).toHaveText(lost ? 'はらっぱじま・おかしじま しんきろく！' : 'はた 1・にゃん リーダー しんきろく！');
+      await page.waitForTimeout(700);
+      const box = await page.evaluate(() => {
+        const r = (q: string): DOMRect => document.querySelector(q)!.getBoundingClientRect(), s = r('.k-sheet');
+        const inner = [...document.querySelectorAll<HTMLElement>('.k-sheet .recs span, .k-sheet button, .k-sheet .near')].map((e) => e.getBoundingClientRect());
+        return { top: Math.min(s.top, ...[...document.querySelectorAll('.k-newitem')].map((e) => e.getBoundingClientRect().top)), bottom: s.bottom, inside: inner.every((b) => b.left >= s.left && b.right <= s.right && b.top >= s.top && b.bottom <= s.bottom), home: r('.k-homebtn').bottom };
+      });
+      expect(box.inside).toBe(true);
+      expect(box.bottom).toBeLessThanOrEqual(size.height);
+      // the face of the King stays free
+      expect(top.top).toBeGreaterThan(0);
+      expect(top.bottom).toBeLessThanOrEqual(box.top + 2);
+    }
+  });
+}
+
+test('a new flag is chosen for the player, said once, and one tap goes back; every flag has its own best', async ({ page }) => {
+  await saved(page, { ...played, flag: 1, stake: 1, best: 9_000_000 }); // a save of version 2
+  await open(page);
+  const best = page.locator('.k-home .own .best'), line = page.getByText('あたらしい はた 2！');
+  await expect(best).toHaveText('はた 1：はじめて！');
+  await expect(line).toHaveCount(0);
+  await startGame(page);
+  await run(page, (d) => {
+    d.freeze(true);
+    d.jump(6, { seed: 5, stake: 1, map: true });
+    d.step(120);
+    d.act({ type: 'throw', slot: 1, cell: 19 });
+    for (let i = 0; i < 900 && d.state().phase !== 'over'; i++) d.step(5);
+    d.freeze(false);
+  }, 0);
+  await page.waitForTimeout(700);
+  await page.getByRole('button', { name: 'ホーム' }).tap();
+  await expect(line).toBeVisible();
+  await expect(best).toHaveText('はた 2：はじめて！');
+  await page.getByRole('button', { name: 'はたを へらす' }).tap();
+  await expect(best).toContainText('はた 1：さいこう');
+  await expect(line).toHaveCount(0);
+  await page.getByRole('button', { name: 'はたを へらす' }).tap();
+  await expect(best).toHaveText('はた なし：さいこう 900まん');
+  await page.getByRole('button', { name: 'はたを ふやす' }).tap();
+  await page.reload();
+  await expect(best).toContainText('はた 1：さいこう');
+  await expect(line).toHaveCount(0);
+});
 
 test('coming back to the open picture book or share picture shows the resume screen, and the book is still there', async ({ page }) => {
   await open(page);

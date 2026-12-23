@@ -22,6 +22,8 @@ export interface Progress {
   force: string | null;
   /** The very first run of this player. */
   first: boolean;
+  /** Islands of this run (Theme.id) where an older best was beaten; they are told on the result. */
+  recs?: string[];
 }
 export type RunPlan = Omit<Progress, 'rules' | 'cmds'>;
 export const planOptions = (p: RunPlan): RunOptions => ({ seed: p.seed, leader: p.leader, stake: p.stake, map: p.map, force: p.force, first: p.first });
@@ -51,6 +53,11 @@ export interface SaveData {
   led: number[];
   /** Best single island score per picture (Theme.id). */
   lands: Record<string, number>;
+  /** Best total of an own run per leader, and per flag ('0' = none). */
+  leads: Record<string, number>;
+  flags: Record<string, number>;
+  /** A flag was opened and chosen for the player: the home says so once. */
+  raised: boolean;
   /** Chosen on the title: a leader ('' = none) and a flag. */
   leader: string;
   flag: number;
@@ -68,7 +75,7 @@ export interface SaveData {
 }
 const six = (): number[] => [0, 0, 0, 0, 0, 0];
 export const freshSave = (): SaveData => ({
-  runs: 0, done: 0, wins: 0, best: 0, far: 0, seen: [], taken: [], told: [], music: true, effects: true, isles: 0, pops: six(), gold: 0, chain: six(), led: six(), lands: {},
+  runs: 0, done: 0, wins: 0, best: 0, far: 0, seen: [], taken: [], told: [], music: true, effects: true, isles: 0, pops: six(), gold: 0, chain: six(), led: six(), lands: {}, leads: {}, flags: {}, raised: false,
   leader: '', flag: 0, stake: 0, got: [], fresh: [], wear: ['', '', '', '', '', ''], stamps: [], daily: null, run: null, dayRun: null,
 });
 /** Version 1 kept no counts: what can be told from it is taken over, a run of old rules is not. */
@@ -78,6 +85,8 @@ export const migrations = {
     const wins = n('wins'), done = Math.max(wins, n('best') > 0 ? 1 : 0, n('runs') - (d.run ? 1 : 0));
     return { ...d, done, taken: Array.isArray(d.seen) ? d.seen : [], isles: wins ? wins * 5 : n('far'), stake: wins ? 1 : 0 };
   },
+  // version 2 kept one best for all flags and did not say of which: it stands where every player began
+  2: (d: Record<string, unknown>): Record<string, unknown> => ({ ...d, flags: typeof d.best === 'number' && d.best > 0 ? { 0: d.best } : {} }),
 };
 
 /** Picture of the title and of the first island: it follows the months (index in THEMES). */
@@ -93,7 +102,7 @@ export function repair(d: SaveData): boolean {
     // lists of six numbers or names; other lists hold names only
     (Array.isArray(v) && Array.isArray(x) && (v.length ? x.length !== v.length || x.some((e) => bad(e, v[0])) : x.some((e) => typeof e !== 'string')));
   for (const [k, v] of Object.entries(freshSave())) if (!NULLABLE.includes(k) && bad(all[k], v)) all[k] = v;
-  for (const [k, v] of Object.entries(d.lands)) if (bad(v, 0)) delete d.lands[k];
+  for (const list of [d.lands, d.leads, d.flags]) for (const [k, v] of Object.entries(list)) if (bad(v, 0)) delete list[k];
   if (d.daily && (typeof d.daily !== 'object' || typeof d.daily.day !== 'string' || !Number.isFinite(d.daily.best))) d.daily = null;
   if (d.leader && !openLeaders(d).includes(d.leader)) d.leader = '';
   d.stake = Math.max(0, Math.min(STAKES.length, Math.floor(d.stake)));
@@ -106,7 +115,10 @@ export function repair(d: SaveData): boolean {
     else if (r.rules !== RULES || !Number.isFinite(r.seed) || !Array.isArray(r.cmds) || (r.leader && !LEADERS[r.leader]) || (r.force && !TWISTS[r.force as TwistId]) || (r.mode === 'day') !== (k === 'dayRun')) {
       d[k] = null;
       lost = true;
-    } else d[k] = { ...plainPlan(r.seed!), ...r } as Progress;
+    } else {
+      d[k] = { ...plainPlan(r.seed!), ...r } as Progress;
+      if (r.recs && bad(r.recs, [])) delete d[k]!.recs;
+    }
   }
   return lost;
 }
@@ -173,13 +185,13 @@ export function unlock(d: Counts & Pick<SaveData, 'fresh'>): string[] {
   return won;
 }
 
-/** The nearest thing to play for. */
+/** The nearest thing to play for; `cleared` = islands cleared just now at the highest flag. */
 export type Next = { kind: 'leader'; id: string; words: string; share: number } | { kind: 'flag'; n: number; words: string; share: number } | ({ kind: 'item' } & Goal);
 export function nextOf(d: SaveData, cleared: number): Next | null {
   const soon = LEADER_IDS[d.done];
   if (soon) return { kind: 'leader', id: soon, words: 'あと 1かい あそぶ', share: d.done / (d.done + 1) };
   const all: Next[] = ITEM_IDS.filter((id) => !d.got.includes(id)).map((id) => ({ kind: 'item', ...goalOf(d, id) }));
-  if (d.stake < STAKES.length) all.push({ kind: 'flag', n: d.stake + 1, words: d.stake ? `はた ${d.stake}で おうさまの おまつり` : 'おうさまの おまつりを 1かい', share: d.flag === d.stake ? cleared / 6 : 0 });
+  if (d.stake < STAKES.length) all.push({ kind: 'flag', n: d.stake + 1, words: d.stake ? `はた ${d.stake}で おうさまの おまつり` : 'おうさまの おまつりを 1かい', share: cleared / 6 });
   return all.length ? all.reduce((a, b) => (b.share > a.share ? b : a)) : null;
 }
 
@@ -190,10 +202,27 @@ export interface Finished {
   win: boolean;
   cleared: number;
 }
+/** One line on the result, beside the total. */
+export interface Rec {
+  kind: 'flag' | 'leader' | 'land';
+  id: string;
+}
+/** An island was cleared: true if an older best was beaten (the first score there is none). */
+export function finishLand(d: SaveData, plan: Pick<RunPlan, 'recs'>, theme: string, score: number): void {
+  const old = d.lands[theme] ?? 0;
+  d.isles++;
+  if (score <= old) return;
+  d.lands[theme] = score;
+  if (old > 0) plan.recs = [...(plan.recs ?? []).filter((id) => id !== theme), theme];
+}
 export interface Outcome {
   /** Best score before this run. */
   before: number;
   isBest: boolean;
+  /** The best of all own runs: one more salvo. */
+  top: boolean;
+  /** Other records, the rarest first; with the line of the total never more than two. */
+  recs: Rec[];
   /** Best of the day before this run (daily island only). */
   dayBest: number | null;
   leader: string | null;
@@ -208,12 +237,28 @@ export function finishRun(d: SaveData, plan: RunPlan, o: Finished): Outcome {
   let leader: string | null = null, flag: number | null = null, stamp = false, dayBest: number | null = null;
   d.done++;
   if (d.done <= LEADER_IDS.length) leader = LEADER_IDS[d.done - 1]!;
-  if (free) d.best = Math.max(d.best, o.score);
+  const top = free && o.score > before, isBest = free ? top : o.score > (d.daily?.day === plan.day ? d.daily!.best : 0);
+  const recs: Rec[] = [];
+  if (free) {
+    d.best = Math.max(d.best, o.score);
+    for (const [kind, list, id] of [['flag', d.flags, String(plan.stake)], ['leader', d.leads, plan.leader ?? '']] as const) {
+      const old = list[id] ?? 0;
+      if (!id || o.score <= old) continue;
+      list[id] = o.score;
+      // the best of all is the best of its flag and leader too: that needs no line
+      if (old > 0 && !top) recs.push({ kind, id });
+    }
+  }
+  // the later island is the harder one
+  recs.push(...[...(plan.recs ?? [])].reverse().map((id): Rec => ({ kind: 'land', id })));
   d.far = Math.max(d.far, o.cleared);
   if (o.win) {
     d.wins++;
     if (plan.leader) d.led[LEADERS[plan.leader]!.sp]!++;
-    if (plan.stake === d.stake && d.stake < STAKES.length) flag = ++d.stake;
+    if (plan.stake === d.stake && d.stake < STAKES.length) {
+      flag = d.flag = ++d.stake;
+      d.raised = true;
+    }
   }
   if (plan.day) {
     dayBest = d.daily?.day === plan.day ? d.daily.best : 0;
@@ -224,5 +269,5 @@ export function finishRun(d: SaveData, plan: RunPlan, o: Finished): Outcome {
       stamp = true;
     }
   }
-  return { before, isBest: free ? o.score > before : o.score > (dayBest ?? 0), dayBest, leader, flag, items: unlock(d), stamp, next: nextOf(d, o.cleared) };
+  return { before, isBest, top, recs: recs.slice(0, isBest && o.score > 0 ? 1 : 2), dayBest, leader, flag, items: unlock(d), stamp, next: nextOf(d, plan.stake === d.stake ? o.cleared : 0) };
 }

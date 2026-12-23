@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ITEMS } from '../art/accessories';
 import { createRun, RULES, TWISTS } from '../sim/core';
 import { goalText, spoken } from './gifts';
-import { dailyOf, finishRun, freshSave, goalOf, ITEM_IDS, LEADER_IDS, migrations, nextOf, openLeaders, plainPlan, planOptions, repair, type SaveData } from './progress';
+import { dailyOf, finishLand, finishRun, freshSave, goalOf, ITEM_IDS, LEADER_IDS, migrations, nextOf, openLeaders, plainPlan, planOptions, repair, type RunPlan, type SaveData } from './progress';
 
 const day = (s: string): Date => new Date(`${s}T12:00:00`);
 const won = { score: 9_000_000, win: true, cleared: 5 }, lost = { score: 50_000, win: false, cleared: 1 };
@@ -55,6 +55,54 @@ describe('what a finished run opens', () => {
   });
 });
 
+describe('records', () => {
+  const run = (score: number, o: object = {}): [RunPlan, typeof lost] => [{ ...plainPlan(1), ...o }, { ...lost, score }];
+  it('the first score of a flag, a leader or an island is no record; beating it is', () => {
+    const d = freshSave();
+    expect(finishRun(d, ...run(900))).toMatchObject({ isBest: true, top: true, recs: [] });
+    expect(finishRun(d, ...run(100, { leader: 'usa', stake: 1 }))).toMatchObject({ isBest: false, top: false, recs: [] });
+    expect(finishRun(d, ...run(200, { leader: 'usa', stake: 1 })).recs).toEqual([{ kind: 'flag', id: '1' }, { kind: 'leader', id: 'usa' }]);
+    expect(finishRun(d, ...run(300, { leader: 'usa', stake: 0 })).recs).toEqual([{ kind: 'leader', id: 'usa' }]);
+    expect(finishRun(d, ...run(300, { leader: 'usa', stake: 0 })).recs).toEqual([]);
+    expect(d).toMatchObject({ best: 900, leads: { usa: 300 }, flags: { 0: 900, 1: 200 } });
+  });
+  it('islands: the best of each picture; the later one first, never more than two lines with the total', () => {
+    const d = freshSave(), plan: RunPlan = plainPlan(1);
+    finishLand(d, plan, 'hara', 500);
+    expect(plan.recs).toBeUndefined();
+    finishLand(d, plan, 'hara', 400);
+    expect(d).toMatchObject({ isles: 2, lands: { hara: 500 } });
+    d.lands.umi = d.lands.yuki = 5;
+    for (const id of ['hara', 'umi', 'yuki', 'umi']) finishLand(d, plan, id, 1000 + d.isles);
+    expect(plan.recs).toEqual(['hara', 'yuki', 'umi']);
+    const land = (id: string): object => ({ kind: 'land', id });
+    // the total is a line of its own, and says all about the flag and the leader too
+    d.leads.usa = d.flags[1] = d.best = 10;
+    expect(finishRun(structuredClone(d), { ...plan, leader: 'usa', stake: 1 }, { ...lost, score: 11 })).toMatchObject({ top: true, recs: [land('umi')] });
+    d.best = 99;
+    expect(finishRun(structuredClone(d), { ...plan, leader: 'usa', stake: 1 }, { ...lost, score: 11 }).recs).toEqual([{ kind: 'flag', id: '1' }, { kind: 'leader', id: 'usa' }]);
+    expect(finishRun(structuredClone(d), plan, { ...lost, score: 11 }).recs).toEqual([land('umi'), land('yuki')]);
+  });
+  it('the island of the day counts for the islands only', () => {
+    const d = freshSave(), { plan } = dailyOf(day('2026-12-26'));
+    d.best = d.leads.usa = d.flags[0] = 5;
+    expect(finishRun(d, { ...plan, recs: ['umi', 'yuki'] }, won)).toMatchObject({ isBest: true, top: false, recs: [{ kind: 'land', id: 'yuki' }] });
+    expect(d).toMatchObject({ best: 5, leads: { usa: 5 }, flags: { 0: 5 } });
+  });
+  it('a new flag is chosen at once, and is no nearer than before', () => {
+    const d = freshSave();
+    d.done = 20;
+    const o = finishRun(d, plainPlan(1), won);
+    expect(o.flag).toBe(1);
+    expect(d).toMatchObject({ stake: 1, flag: 1, raised: true });
+    expect(o.next).not.toMatchObject({ kind: 'flag', share: 5 / 6 });
+    // won again below the highest flag: the choice of the player stays
+    Object.assign(d, { flag: 0, raised: false });
+    finishRun(d, plainPlan(2), won);
+    expect(d).toMatchObject({ stake: 1, flag: 0, raised: false });
+  });
+});
+
 describe('the island of the day', () => {
   it('has its rule by the day of the week and a seed of its own', () => {
     const week = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27'].map((s) => dailyOf(day(s)));
@@ -77,6 +125,24 @@ describe('the save', () => {
     expect(d).toMatchObject({ runs: 9, done: 8, wins: 2, best: 86_565_770, stake: 1, isles: 10, taken: ['pw1', 't2'], seen: ['pw1', 't2'], music: false, run: null });
     const none = { ...freshSave(), ...migrations[1]({ runs: 1, wins: 0, best: 0, far: 0, seen: [], run: { rules: 2 } }) } as SaveData;
     expect(none.done).toBe(0);
+  });
+  it('takes over a save of version 2 without loss: the best stands at "no flag"', () => {
+    const { leads: _, flags: __, raised: ___, ...rest } = freshSave();
+    const v2 = { ...rest, runs: 14, done: 13, wins: 3, best: 252_870_000, stake: 3, flag: 2, leader: 'usa', lands: { hara: 5 }, got: ['ribon'], wear: ['ribon', '', '', '', '', ''], stamps: ['2026-12-01'], run: { ...plainPlan(5), rules: RULES, cmds: [] } };
+    const d = { ...freshSave(), ...migrations[2](structuredClone(v2)) } as SaveData;
+    expect(repair(d)).toBe(false);
+    expect(d).toEqual({ ...v2, leads: {}, flags: { 0: 252_870_000 }, raised: false });
+    expect(migrations[2]({ best: 0 }).flags).toEqual({});
+  });
+  it('keeps the island records of an unfinished run, and drops broken ones', () => {
+    const d = { ...freshSave(), leads: { usa: 'x', buu: 7 }, flags: [1], raised: 1, run: { ...plainPlan(5), rules: RULES, cmds: [], recs: ['umi'] } } as unknown as SaveData;
+    expect(repair(d)).toBe(false);
+    expect(d).toMatchObject({ leads: { buu: 7 }, flags: {}, raised: false });
+    expect(d.run!.recs).toEqual(['umi']);
+    d.run!.recs = [4] as unknown as string[];
+    repair(d);
+    expect(d.run).not.toBeNull();
+    expect(d.run!.recs).toBeUndefined();
   });
   it('survives every kind of damage', () => {
     const broken: Record<string, unknown> = {

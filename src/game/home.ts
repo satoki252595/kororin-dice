@@ -27,6 +27,8 @@ export class Home {
   private say: string | null = null;
   /** A saved run is offered first; `はじめから` opens the choices for a new one. */
   private anew = false;
+  /** The line about a newly opened flag stands until the player leaves the home or moves the flag. */
+  private risen = false;
 
   constructor(host: HomeHost) {
     this.host = host;
@@ -59,7 +61,9 @@ export class Home {
     this.go('k-btn pink', day, d.dayRun ? 'つづき' : 'あそぶ', 'day');
 
     const own = el('div', 'own', panel);
-    if (d.best > 0) el('div', 'best', own, `さいこう ${spoken(d.best)}`);
+    const flag = d.run && !this.anew ? d.run.stake : d.flag, best = d.flags[flag] ?? 0;
+    if (d.stake) el('div', 'best', own, `${flag ? `はた ${flag}` : 'はた なし'}：${best > 0 ? `さいこう ${spoken(best)}` : 'はじめて！'}`);
+    else if (d.best > 0) el('div', 'best', own, `さいこう ${spoken(d.best)}`);
     if (d.run && !this.anew) {
       const r = d.run, parts = [r.leader && `${leaderName(r.leader)}が リーダー`, r.stake && `はた ${r.stake}`].filter(Boolean);
       if (parts.length) el('div', 'say', own, parts.join('　'));
@@ -90,10 +94,18 @@ export class Home {
     }
     el('div', 'say', own, this.say ?? (d.leader ? `<b>${leaderName(d.leader)}</b> ${LEADERS[d.leader]!.words}` : 'リーダーを えらべるよ'));
     if (d.stake) {
+      if (d.raised) {
+        // the new flag was chosen for the player: said once, with the way back
+        d.raised = false;
+        host.write();
+        this.risen = d.flag > 0 && d.flag === d.stake;
+      }
+      if (this.risen) el('div', 'risen', own, `あたらしい はた ${d.flag}！　− で もどせるよ`);
       const f = el('div', 'flags', own);
       const step = (by: number, sign: string, name: string): void => {
         const b = button('', f, sign, () => {
           d.flag = Math.max(0, Math.min(d.stake, d.flag + by));
+          this.risen = false;
           host.write();
           this.render();
         });

@@ -10,7 +10,7 @@ import { GiftArt } from './giftart';
 import { full, giftText, spoken } from './gifts';
 import { Home, type Start } from './home';
 import { Pics } from './pics';
-import { type Daily, dailyOf, finishRun, freshSave, leaderName, migrations, plainPlan, type Progress, repair, type RunPlan, type SaveData, seasonOf, unlock } from './progress';
+import { type Daily, dailyOf, finishLand, finishRun, freshSave, leaderName, migrations, plainPlan, type Progress, repair, type RunPlan, type SaveData, seasonOf, unlock } from './progress';
 import { stars } from './dom';
 import { Share } from './share';
 import { CAST_PX, KING_PX, type Raw, type Shot } from './shot';
@@ -102,15 +102,12 @@ class Kororin implements Game {
           app.save.data[plan.mode === 'day' ? 'dayRun' : 'run'] = run;
           app.save.write();
         },
-        count: (t) => {
+        count: (plan, t) => {
           const d = app.save.data;
           t.pops.forEach((n, v) => (d.pops[v]! += n));
           t.chain.forEach((k, v) => (d.chain[v] = Math.max(d.chain[v]!, k)));
           if (t.gold) d.gold++;
-          if (t.isle) {
-            d.isles++;
-            d.lands[t.isle.theme] = Math.max(d.lands[t.isle.theme] ?? 0, t.isle.score);
-          }
+          if (t.isle) finishLand(d, plan, t.isle.theme, t.isle.score);
         },
         finished: (plan, o) => {
           const out = finishRun(app.save.data, plan, o);
@@ -558,7 +555,7 @@ let game: Kororin | null = null;
 const boot = (): Booted<SaveData> => bootGame<SaveData>({
   audio: manifest as unknown as AudioManifest,
   track: MENU in tracks ? MENU : Object.keys(tracks)[0]!,
-  save: { version: 2, defaults: freshSave, migrations },
+  save: { version: 3, defaults: freshSave, migrations },
   create: (app) => (game = new Kororin(app)),
   title: (app) => {
     const home = kororin().makeHome();

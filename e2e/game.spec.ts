@@ -224,6 +224,48 @@ test('the big number never falls while it is explained, and the finale takes its
   expect(r.king.ticks / 60).toBeGreaterThanOrEqual(6);
 });
 
+test('three sizes of ending: a lost run says goodbye in about 4 s, a new best gets one more salvo', async ({ page }) => {
+  await open(page);
+  await startGame(page);
+  const end = (best: number, lost: boolean): Promise<{ s: number; words: string[]; falls: number; last: number; score: number }> => run(page, (d, o) => {
+    d.freeze(true);
+    (d as unknown as { edit(x: object): void }).edit({ best: o.best });
+    if (o.lost) {
+      d.start(4, 1);
+      for (let i = 0; i < 4000 && !(d.state().corePhase === 'king' && d.state().ready); i++) {
+        const s = d.state();
+        if (s.phase === 'miss') d.act({ type: 'again' });
+        else if (s.ready && !s.rolling) d.act({ type: 'throw', slot: 1, cell: s.board.findIndex((v, k) => v >= 0 && !s.lit.includes(k)) });
+        d.step(5);
+      }
+    } else d.jump(6);
+    d.step(150);
+    d.act({ type: 'throw', slot: 1, cell: 19 });
+    const words = new Set<string>();
+    let ticks = 0, falls = 0, last = 0;
+    for (; ticks < 1500 && d.state().phase !== 'over'; ticks++) {
+      const { ui } = d.state();
+      if (ui.shown < last) falls++;
+      last = ui.shown;
+      if (ui.word) words.add(ui.word);
+      d.step(1);
+    }
+    return { s: ticks / 60, words: [...words], falls, last, score: d.state().score };
+  }, { best, lost });
+  const lost = await end(9e15, true), lostTop = await end(0, true), won = await end(9e15, false), wonTop = await end(0, false);
+  for (const r of [lost, lostTop, won, wonTop]) expect(r).toMatchObject({ falls: 0, last: r.score });
+  const said = (r: { words: string[] }, w: string): boolean => r.words.some((x) => x.includes(w));
+  expect(lost.s).toBeGreaterThan(3);
+  expect(lost.s).toBeLessThanOrEqual(4.6);
+  expect([said(lost, 'がんばったね'), said(lost, 'あつまれ'), said(lost, 'おうかん'), said(lost, 'しんきろく')]).toEqual([true, false, false, false]);
+  expect([said(lostTop, 'しんきろく'), said(wonTop, 'しんきろく'), said(won, 'しんきろく'), said(won, 'あつまれ')]).toEqual([true, true, false, true]);
+  expect(won.s).toBeGreaterThanOrEqual(6);
+  for (const more of [lostTop.s - lost.s, wonTop.s - won.s]) {
+    expect(more).toBeGreaterThan(1);
+    expect(more).toBeLessThan(1.7);
+  }
+});
+
 test('closing the page in the middle of the finale keeps the score', async ({ page }) => {
   await open(page);
   await startGame(page);

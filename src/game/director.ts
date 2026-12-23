@@ -36,7 +36,7 @@ export interface DirectorHooks {
   /** After every command: keep the run (null = nothing to go on with). */
   save(plan: RunPlan, run: Progress | null): void;
   /** After every throw of the player. */
-  count(t: Tally): void;
+  count(plan: RunPlan, t: Tally): void;
   /** The run is over: enter it, and say what it opened. */
   finished(plan: RunPlan, o: Finished): Outcome;
   /** The run after this one. */
@@ -123,7 +123,7 @@ export class Director {
   }
   start(plan: RunPlan, cmds: readonly Command[] = []): void {
     const { view, ui } = this;
-    this.plan = plan;
+    this.plan = { ...plan };
     this.run = createRun(planOptions(plan));
     this.cmds = [];
     this.stars = 0;
@@ -429,7 +429,7 @@ export class Director {
     if (!ev || v === undefined) return false;
     this.cmds.push(cmd);
     // the score is safe before the show begins, whatever happens to the page meanwhile
-    this.hooks.count(this.tally(ev, gold));
+    this.hooks.count(this.plan, this.tally(ev, gold));
     if (S.over) this.outcome = this.hooks.finished(this.plan, { score: S.score, win: S.win, cleared: S.cleared });
     this.hooks.save(this.plan, S.over ? null : this.progress());
     this.aim = null;
@@ -1016,13 +1016,15 @@ export class Director {
       }
       this.bank = 0;
       let d = 0.72;
+      // after a lost island the waves come close together: the whole show takes about 4 s
+      const most = S.lost ? 1.5 / Math.max(1, waves.length) : 9;
       const board = t.after.slice();
       for (const w of waves) {
         view.later(d, () => {
           this.kingWave(w, S.gifts, all * mult, { thrownCell: cell, board, petals: this.petals, buds: S.isl.buds }, S.banks);
           view.thumpKing();
         });
-        d += Math.max(0.44, 0.7 - w.k * 0.05);
+        d += Math.min(most, Math.max(0.44, 0.7 - w.k * 0.05));
       }
       view.later(d + 0.2, () => this.finale(v, k));
     });
@@ -1049,9 +1051,54 @@ export class Director {
       w.bumped.forEach((b, i) => view.roll(b.i, b.to, c.x, c.z, 0.02 + (i % 7) * 0.012));
     });
   }
+  private toEnd(): void {
+    const l = this.S.lost;
+    this.showEnd(l ? l.island + 1 : CFG.islands, l ? l.short : 0, l ? l.total / l.goal : 1);
+  }
+  /** The best of all own runs, won or lost: one more salvo and a word of its own. Takes 1.5 s. */
+  private salvo(at: number): void {
+    const { view, ui, port } = this;
+    view.later(at, () => {
+      ui.shout('じこ しんきろく！！', { size: 46, tone: 'gold', life: 1.4, tilt: -4 });
+      port.sfx('clear');
+      ui.flashNow(0.35);
+      view.kick(0.8, 0.05);
+      view.thumpKing();
+      view.parts.rain(140, 3.8, 10, 5);
+    });
+    for (let i = 0; i < 6; i++) view.later(at + 0.12 + i * 0.16, () => {
+      const x = (i % 2 ? 1 : -1) * (2.6 - i * 0.35), z = -1.6 + (i % 3) * 0.9;
+      view.parts.burst('star', x, 2.8, z, { n: 26, speed: 6, up: 5, size: 0.5, life: 1, gravity: 4, colors: ['#fff36b', '#ffd21f', '#ffffff'] });
+      view.parts.burst('confetti', x, 2.8, z, { n: 24, speed: 5, up: 5, size: 0.2, life: 1.2 });
+      port.sfx('firework', { step: 6 + i, gain: 0.8 });
+    });
+  }
+  /** A lost run: the King still made everybody jump, but the show is short and kind. */
+  private farewell(): void {
+    const { view, ui, port } = this;
+    ui.setBig(this.S.score, 'みんなの てん');
+    ui.shout('よく がんばったね！', { y: this.ui.safe + 190, size: 40, tone: 'gold', life: 1.3 });
+    port.sfx('goal');
+    view.thumpKing();
+    view.feel(JOY, 6);
+    ui.flashNow(0.2);
+    view.parts.rain(90, 3.4, 8, 4);
+    for (const [n, f] of view.flowers.entries()) {
+      f.joy = 1.6;
+      view.petalsUp(n, 8);
+    }
+    for (let i = 0; i < 3; i++) view.later(0.1 + i * 0.2, () => {
+      view.parts.burst('star', (i - 1) * 2, 2.5, -1, { n: 18, speed: 5, up: 4, size: 0.42, life: 0.9, gravity: 4 });
+      port.sfx('firework', { step: i, gain: 0.6 });
+    });
+    const top = this.outcome!.top;
+    if (top) this.salvo(1.1);
+    view.later(top ? 2.6 : 1.2, () => this.toEnd());
+  }
   /** Everything the run built, one factor after the other, with the real numbers of the core. */
   private finale(v: number, k: Of<'king'>): void {
     const { view, ui, port } = this, y = this.ui.safe + 190;
+    if (this.S.lost) return this.farewell();
     ui.setBig(k.base, 'みんなの てん');
     view.rays = 1;
     const beat = (at: number, n: number, line: string, word: string, size: number, step: number): void => {
@@ -1110,10 +1157,9 @@ export class Director {
         });
       }
     });
-    view.later(at + 1.9, () => {
-      const l = this.S.lost;
-      this.showEnd(l ? l.island + 1 : CFG.islands, l ? l.short : 0, l ? l.total / l.goal : 1);
-    });
+    const top = this.outcome!.top;
+    if (top) this.salvo(at + 1.7);
+    view.later(at + (top ? 3.2 : 1.9), () => this.toEnd());
   }
 
   // ---------------------------------------------------------------- the end
@@ -1131,7 +1177,8 @@ export class Director {
     ui.showResult({ win: o.win, score: S.score, cleared: S.cleared, team: this.team, island, short: lack, share, day: this.plan.day, out });
     // the King stands in the middle of what the card leaves free
     const L = view.layout, y = L.screenOf(0, 0.9, 0.4).y + L.liftNow;
-    view.lift = clamp(y - (L.safeTop + 74 + ui.sheetTop) / 2, 0, L.H * 0.36);
+    const pill = out.items.length ? 46 : 0;
+    view.lift = clamp(y - (L.safeTop + 74 + ui.sheetTop - pill) / 2 + 4, 0, L.H * 0.4);
     port.track('menu');
     this.heat(false);
     port.sfx(o.win || out.isBest ? 'result' : 'offer');
@@ -1205,7 +1252,7 @@ export class Director {
       twist: isl.twist, leader: S.leader ?? null, stake: S.stake ?? 0, map: S.map ?? [], plan: this.plan, gold: [...this.view.gold], theme: this.view.themeId,
       phase: this.phase, corePhase: S.phase, rolling: this.rolling, ready: this.ready, rate: this.rate, seed: this.seed, island: S.island, hearts: S.hearts,
       board: isl.board.slice(), hand: S.hand.slice(), kingV: S.kingV ?? null, petals: isl.petals.slice(), buds: isl.buds.slice(), star: isl.star, bank: isl.bank, goal: isl.goal,
-      reached: isl.bank * bloomOf(isl.petals), throwsLeft: isl.throwsLeft, offer: S.offer.slice(), gifts: { ...S.gifts }, order: S.order.slice(), score: S.score, over: S.over, win: S.win,
+      king: this.view.kingFace(), reached: isl.bank * bloomOf(isl.petals), throwsLeft: isl.throwsLeft, offer: S.offer.slice(), gifts: { ...S.gifts }, order: S.order.slice(), score: S.score, over: S.over, win: S.win,
       aim: this.aim, lit: this.view.lit.slice(), strong: this.view.strong.slice(), faint: this.view.faint.slice(), hot: this.hot, stars: this.stars, shown: this.view.board.map((e, i) => (e ? (e.act?.type === 'roll' ? e.act.to : e.v) : isl.board[i]! < EMPTY ? isl.board[i]! : EMPTY)), cmds: this.cmds.length,
     };
   }

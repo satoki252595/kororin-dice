@@ -42,6 +42,24 @@ const king = async (p) => {
   await act(p, { type: 'throw', slot: 1, cell: 19 });
 };
 
+/** A won run that beats the best of its flag and of its leader. */
+const records = async (p) => {
+  await p.evaluate(() => { const d = window.__dbg; d.edit({ done: 12, wins: 3, stake: 2, best: 9e12, flags: { 1: 5 }, leads: { pao: 5 } }); d.jump(6, { seed: 5, leader: 'pao', stake: 1, recs: ['okashi'] }); });
+  await step(p, 130);
+  await act(p, { type: 'throw', slot: 1, cell: 19 });
+  await until(p, { phase: 'over' });
+  await step(p, 50);
+};
+/** Lost on island 1 by somebody who has a much better best. */
+const lostRun = async (p, o) => {
+  await p.evaluate((plan) => { const d = window.__dbg; d.edit({ done: 12, wins: 3, stake: 2, best: 9e12 }); d.play({ seed: 4, ...plan }); }, o);
+  await lose(p, 'でも');
+  await step(p, 260);
+  await act(p, { type: 'throw', slot: 1, cell: 19 });
+  await until(p, { phase: 'over' });
+  await step(p, 50);
+};
+
 const lesson = async (p, n) => {
   await p.evaluate(() => window.__dbg.lesson(5));
   await step(p, n);
@@ -76,7 +94,7 @@ const toMap = async (p) => {
 /** The save of somebody who has played for a while. */
 const old = (o = {}) => ({
   runs: 14, done: 13, wins: 3, best: 252870000, far: 5, taken: ['pw1', 'p1', 'f5', 'mo1', 'p3', 't2', 'pw3', 'f3', 'pw0', 't1'], seen: ['pw1', 'p1', 'f5', 'mo1', 'p3', 't2', 'pw3', 'f3', 'pw0', 't1', 'pw2', 'pw4', 'mo2', 'f2', 'p5', 't4'],
-  isles: 38, pops: [820, 910, 640, 705, 390, 388], gold: 7, chain: [6, 9, 5, 7, 4, 3], led: [0, 2, 0, 1, 0, 0], lands: { hara: 1240000, sakura: 8820000, yuki: 31500000, okashi: 9100000 }, leader: 'usa', flag: 2, stake: 3,
+  isles: 38, pops: [820, 910, 640, 705, 390, 388], gold: 7, chain: [6, 9, 5, 7, 4, 3], led: [0, 2, 0, 1, 0, 0], lands: { hara: 1240000, sakura: 8820000, yuki: 31500000, okashi: 9100000 }, leads: { usa: 252870000, buu: 90100000 }, flags: { 0: 252870000, 1: 181000000, 2: 64300000 }, leader: 'usa', flag: 2, stake: 3,
   got: ['hanakazari', 'hoshi', 'ribon', 'goggle', 'clover', 'propeller', 'tongari', 'suzu', 'happa', 'heart', 'candy', 'maru', 'futaba', 'majo', 'wakka', 'muffler', 'choutai'], fresh: ['choutai'], wear: ['wakka', 'ribon', 'suzu', 'propeller', 'choutai', 'majo'], stamps: ['2026-12-01', '2026-12-02', '2026-12-05', '2026-12-20'], ...o,
 });
 const home = async (p, o, more) => {
@@ -95,6 +113,7 @@ export const scenes = [
   { label: 'candy', sheet: true, setup: (p) => twist(p, 'candy') },
   { label: 'map', sheet: true, setup: toMap },
   { label: 'home', sheet: true, setup: (p) => home(p) },
+  { label: 'home-flag', sheet: true, setup: (p) => home(p, { flag: 3, raised: true }) },
   { label: 'home-first', setup: (p) => home(p, { done: 1, wins: 0, stake: 0, flag: 0, leader: '', got: ['hanakazari'], fresh: ['hanakazari'], wear: ['', '', '', '', '', ''], stamps: [], best: 830000 }) },
   { label: 'home-saved', setup: (p) => home(p, { run: { rules: 3, seed: 7, cmds: [], mode: 'free', day: null, leader: 'buu', stake: 1, map: true, force: null, first: false } }) },
   { label: 'book-wear', sheet: true, setup: async (p) => { await home(p); await p.evaluate(() => window.__dbg.book('wear')); } },
@@ -139,6 +158,10 @@ export const scenes = [
   { label: 'adding', seed: 5, sheet: true, setup: async (p) => { await king(p); await until(p, { word: '+' }); await step(p, 20); } },
   { label: 'finale', seed: 5, sheet: true, setup: async (p) => { await king(p); await until(p, { word: 'だい ばく' }); await step(p, 26); } },
   { label: 'result', seed: 5, sheet: true, setup: async (p) => { await king(p); await until(p, { phase: 'over' }); await step(p, 50); } },
+  { label: 'result-records', sheet: true, setup: (p) => records(p) },
+  { label: 'result-top', seed: 5, setup: async (p) => { await king(p); await until(p, { word: 'じこ しんきろく' }); await step(p, 24); } },
+  { label: 'farewell', seed: 4, setup: async (p) => { await lose(p, 'でも'); await step(p, 260); await act(p, { type: 'throw', slot: 1, cell: 19 }); await until(p, { word: 'よく がんばった' }); await step(p, 20); } },
+  { label: 'lost-records', sheet: true, setup: async (p) => { await lostRun(p, { recs: ['okashi', 'sakura'] }); } },
   { label: 'lost', seed: 4, setup: async (p) => { await lose(p, 'でも'); await step(p, 260); await act(p, { type: 'throw', slot: 1, cell: 19 }); await until(p, { phase: 'over' }); await step(p, 50); } },
   { label: 'paused', seed: 5, setup: async (p) => { await team(p); await p.locator('.gs-hud .gs-btn').nth(1).tap(); } },
 ];
