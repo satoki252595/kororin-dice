@@ -1,0 +1,132 @@
+{
+  "tracks": {
+    "island": {
+      "bpm": 112,
+      "bars": 32,
+      "beatsPerBar": 4,
+      "loopStart": 1,
+      "loopEnd": 69.57142857142857,
+      "layerCorrelation": 0.406,
+      "layers": [
+        {
+          "file": "island-calm.m4a",
+          "v": "74c105add7",
+          "lufs": -16.1,
+          "truePeak": -1.6
+        },
+        {
+          "file": "island-fever.m4a",
+          "v": "53293de353",
+          "lufs": -16,
+          "truePeak": -1.7
+        }
+      ]
+    }
+  },
+  "sfx": {
+    "tap": {
+      "file": "tap.m4a",
+      "v": "1910db45dc",
+      "lufs": -23.1,
+      "voices": 3,
+      "priority": 2,
+      "minGapMs": 40
+    },
+    "throw": {
+      "file": "throw.m4a",
+      "v": "d6fa98054d",
+      "lufs": -23.1,
+      "voices": 2,
+      "priority": 3,
+      "minGapMs": 80
+    },
+    "roll": {
+      "file": "roll.m4a",
+      "v": "1bfa5bebcf",
+      "lufs": -19,
+      "voices": 5,
+      "priority": 4,
+      "minGapMs": 40
+    },
+    "land": {
+      "file": "land.m4a",
+      "v": "42c7793934",
+      "lufs": -18.1,
+      "voices": 3,
+      "priority": 5,
+      "minGapMs": 60,
+      "duck": {
+        "db": -2,
+        "holdS": 0.03,
+        "releaseS": 0.12
+      }
+    },
+    "chime": {
+      "file": "chime.m4a",
+      "v": "fe8c93e5ab",
+      "lufs": -18,
+      "voices": 6,
+      "priority": 6,
+      "minGapMs": 35
+    },
+    "gift": {
+      "file": "gift.m4a",
+      "v": "b45b67ac98",
+      "lufs": -16.1,
+      "voices": 1,
+      "priority": 8,
+      "minGapMs": 200,
+      "duck": {
+        "db": -5,
+        "holdS": 0.3,
+        "releaseS": 0.4
+      }
+    },
+    "fever": {
+      "file": "fever.m4a",
+      "v": "62aa8507d6",
+      "lufs": -14,
+      "voices": 1,
+      "priority": 10,
+      "minGapMs": 500,
+      "duck": {
+        "db": -9,
+        "holdS": 0.45,
+        "releaseS": 0.5
+      }
+    },
+    "win": {
+      "file": "win.m4a",
+      "v": "ff3a12fa9a",
+      "lufs": -15,
+      "voices": 1,
+      "priority": 10,
+      "minGapMs": 1000,
+      "duck": {
+        "db": -12,
+        "holdS": 1.6,
+        "releaseS": 0.8
+      }
+    },
+    "lose": {
+      "file": "lose.m4a",
+      "v": "17dfe4c23a",
+      "lufs": -18,
+      "voices": 1,
+      "priority": 10,
+      "minGapMs": 1000,
+      "duck": {
+        "db": -12,
+        "holdS": 1,
+        "releaseS": 0.8
+      }
+    }
+  },
+  "chainScale": [
+    0,
+    2,
+    4,
+    7,
+    9
+  ]
+}

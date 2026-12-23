@@ -1,0 +1,579 @@
+{
+ "source": "https://github.com/sgossner/VCSL",
+ "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+ "licence": "CC0-1.0",
+ "instruments": {
+  "marimba": [
+   {
+    "file": "marimba/Marimba_hit_Outrigger_F1_med_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F1_med_01.wav",
+    "midi": 41.018,
+    "sure": 0.996
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_F1_loud_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F1_loud_01.wav",
+    "midi": 41.106,
+    "sure": 0.994
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_C2_med_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C2_med_01.wav",
+    "midi": 48.074,
+    "sure": 0.997
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_C2_loud_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C2_loud_01.wav",
+    "midi": 48.131,
+    "sure": 0.991
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_G2_med_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_G2_med_01.wav",
+    "midi": 54.977,
+    "sure": 0.999
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_G2_loud_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_G2_loud_01.wav",
+    "midi": 55.088,
+    "sure": 0.998
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_B2_loud_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_B2_loud_01.wav",
+    "midi": 59.031,
+    "sure": 1
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_B2_med_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_B2_med_01.wav",
+    "midi": 59.033,
+    "sure": 0.999
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_F3_med_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F3_med_01.wav",
+    "midi": 65.001,
+    "sure": 1
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_F3_loud_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F3_loud_01.wav",
+    "midi": 65.004,
+    "sure": 1
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_C4_med_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C4_med_01.wav",
+    "midi": 72.047,
+    "sure": 1
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_C4_loud_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C4_loud_01.wav",
+    "midi": 72.048,
+    "sure": 1
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_G4_loud_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_G4_loud_01.wav",
+    "midi": 78.977,
+    "sure": 0.999
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_G4_med_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_G4_med_01.wav",
+    "midi": 78.978,
+    "sure": 0.999
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_B4_med_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_B4_med_01.wav",
+    "midi": 83.002,
+    "sure": 0.998
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_B4_loud_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_B4_loud_01.wav",
+    "midi": 83.004,
+    "sure": 0.998
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_F5_loud_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F5_loud_01.wav",
+    "midi": 88.976,
+    "sure": 0.996
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_F5_med_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F5_med_01.wav",
+    "midi": 88.98,
+    "sure": 0.993
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_C6_loud_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C6_loud_01.wav",
+    "midi": 96.042,
+    "sure": 0.992
+   },
+   {
+    "file": "marimba/Marimba_hit_Outrigger_C6_med_01.flac",
+    "from": "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C6_med_01.wav",
+    "midi": 96.068,
+    "sure": 0.993
+   }
+  ],
+  "uke": [
+   {
+    "file": "uke/EWHarp_Normal_E2_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_E2_v3_RR1.wav",
+    "midi": 40.068,
+    "sure": 0.978
+   },
+   {
+    "file": "uke/EWHarp_Normal_Fs2_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_F#2_v3_RR1.wav",
+    "midi": 42.037,
+    "sure": 0.986
+   },
+   {
+    "file": "uke/EWHarp_Normal_C2_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_C2_v3_RR1.wav",
+    "midi": 48.047,
+    "sure": 0.993
+   },
+   {
+    "file": "uke/EWHarp_Normal_D2_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_D2_v3_RR1.wav",
+    "midi": 50.027,
+    "sure": 0.986
+   },
+   {
+    "file": "uke/EWHarp_Normal_E3_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_E3_v3_RR1.wav",
+    "midi": 52.033,
+    "sure": 1
+   },
+   {
+    "file": "uke/EWHarp_Normal_Gs2_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_G#2_v3_RR1.wav",
+    "midi": 56.052,
+    "sure": 0.991
+   },
+   {
+    "file": "uke/EWHarp_Normal_As2_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_A#2_v3_RR1.wav",
+    "midi": 58.048,
+    "sure": 0.997
+   },
+   {
+    "file": "uke/EWHarp_Normal_C3_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_C3_v3_RR1.wav",
+    "midi": 59.993,
+    "sure": 0.998
+   },
+   {
+    "file": "uke/EWHarp_Normal_D3_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_D3_v3_RR1.wav",
+    "midi": 62.007,
+    "sure": 1
+   },
+   {
+    "file": "uke/EWHarp_Normal_Fs3_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_F#3_v3_RR1.wav",
+    "midi": 66.018,
+    "sure": 1
+   },
+   {
+    "file": "uke/EWHarp_Normal_Fs4_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_F#4_v3_RR1.wav",
+    "midi": 66.042,
+    "sure": 0.999
+   },
+   {
+    "file": "uke/EWHarp_Normal_Gs3_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_G#3_v3_RR1.wav",
+    "midi": 68.051,
+    "sure": 0.989
+   },
+   {
+    "file": "uke/EWHarp_Normal_As3_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_A#3_v3_RR1.wav",
+    "midi": 70.065,
+    "sure": 0.992
+   },
+   {
+    "file": "uke/EWHarp_Normal_C4_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_C4_v3_RR1.wav",
+    "midi": 71.979,
+    "sure": 0.996
+   },
+   {
+    "file": "uke/EWHarp_Normal_D5_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_D5_v3_RR1.wav",
+    "midi": 74.003,
+    "sure": 0.995
+   },
+   {
+    "file": "uke/EWHarp_Normal_D4_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_D4_v3_RR1.wav",
+    "midi": 74.022,
+    "sure": 0.999
+   },
+   {
+    "file": "uke/EWHarp_Normal_E4_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_E4_v3_RR1.wav",
+    "midi": 75.946,
+    "sure": 1
+   },
+   {
+    "file": "uke/EWHarp_Normal_E5_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_E5_v3_RR1.wav",
+    "midi": 75.995,
+    "sure": 0.997
+   },
+   {
+    "file": "uke/EWHarp_Normal_Gs5_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_G#5_v3_RR1.wav",
+    "midi": 79.976,
+    "sure": 0.997
+   },
+   {
+    "file": "uke/EWHarp_Normal_Gs4_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_G#4_v3_RR1.wav",
+    "midi": 80.041,
+    "sure": 0.997
+   },
+   {
+    "file": "uke/EWHarp_Normal_As4_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_A#4_v3_RR1.wav",
+    "midi": 82.022,
+    "sure": 0.998
+   },
+   {
+    "file": "uke/EWHarp_Normal_C5_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_C5_v3_RR1.wav",
+    "midi": 84.047,
+    "sure": 0.993
+   },
+   {
+    "file": "uke/EWHarp_Normal_Fs5_v3_RR1.flac",
+    "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_F#5_v3_RR1.wav",
+    "midi": 89.993,
+    "sure": 0.996
+   }
+  ],
+  "glock": [
+   {
+    "file": "glock/glock_medium_G4_01.flac",
+    "from": "Idiophones/Struck Idiophones/Glockenspiel/glock_medium_G4_01.wav",
+    "midi": 79.082,
+    "sure": 1
+   },
+   {
+    "file": "glock/glock_medium_C5_01.flac",
+    "from": "Idiophones/Struck Idiophones/Glockenspiel/glock_medium_C5_01.wav",
+    "midi": 84.118,
+    "sure": 1
+   },
+   {
+    "file": "glock/glock_medium_G5_01.flac",
+    "from": "Idiophones/Struck Idiophones/Glockenspiel/glock_medium_G5_01.wav",
+    "midi": 91.119,
+    "sure": 1
+   },
+   {
+    "file": "glock/glock_medium_C6_01.flac",
+    "from": "Idiophones/Struck Idiophones/Glockenspiel/glock_medium_C6_01.wav",
+    "midi": 96.154,
+    "sure": 1
+   },
+   {
+    "file": "glock/glock_medium_G6_01.flac",
+    "from": "Idiophones/Struck Idiophones/Glockenspiel/glock_medium_G6_01.wav",
+    "midi": 103.157,
+    "sure": 1
+   },
+   {
+    "file": "glock/glock_medium_C7_01.flac",
+    "from": "Idiophones/Struck Idiophones/Glockenspiel/glock_medium_C7_01.wav",
+    "midi": 108.244,
+    "sure": 1
+   }
+  ],
+  "ocarina": [
+   {
+    "file": "ocarina/ocarina_As5_sustain0.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_A#5_sustain0.wav",
+    "midi": 69.895,
+    "sure": 0.995
+   },
+   {
+    "file": "ocarina/ocarina_As4_sustain0.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_A#4_sustain0.wav",
+    "midi": 69.903,
+    "sure": 0.999
+   },
+   {
+    "file": "ocarina/ocarina_B5_sustain0.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_B5_sustain0.wav",
+    "midi": 71.073,
+    "sure": 0.999
+   },
+   {
+    "file": "ocarina/ocarina_D5_sustain0.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_D5_sustain0.wav",
+    "midi": 73.964,
+    "sure": 0.999
+   },
+   {
+    "file": "ocarina/ocarina_E5_sustain0.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_E5_sustain0.wav",
+    "midi": 76.176,
+    "sure": 0.999
+   },
+   {
+    "file": "ocarina/ocarina_F5_sustain0.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_F5_sustain0.wav",
+    "midi": 77.005,
+    "sure": 0.999
+   },
+   {
+    "file": "ocarina/ocarina_G5_sustain0.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_G5_sustain0.wav",
+    "midi": 78.976,
+    "sure": 0.997
+   },
+   {
+    "file": "ocarina/ocarina_Gs5_sustain0.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_G#5_sustain0.wav",
+    "midi": 80.154,
+    "sure": 0.996
+   },
+   {
+    "file": "ocarina/ocarina_A5_sustain0.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_A5_sustain0.wav",
+    "midi": 81.155,
+    "sure": 0.996
+   },
+   {
+    "file": "ocarina/ocarina_C5_sustain0.flac",
+    "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_C5_sustain0.wav",
+    "midi": 84.019,
+    "sure": 1
+   }
+  ],
+  "kalimba": [
+   {
+    "file": "kalimba/Mbira6_Normal_MainSpirit_B2_k8_vl3_rr2.flac",
+    "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_B2_k8_vl3_rr2.wav",
+    "midi": 58.919,
+    "sure": 1
+   },
+   {
+    "file": "kalimba/Mbira6_Normal_MainSpirit_Cs3_k7_vl3_rr2.flac",
+    "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_C#3_k7_vl3_rr2.wav",
+    "midi": 61.199,
+    "sure": 1
+   },
+   {
+    "file": "kalimba/Mbira6_Normal_MainSpirit_Ds3_k9_vl3_rr2.flac",
+    "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_D#3_k9_vl3_rr2.wav",
+    "midi": 63.088,
+    "sure": 1
+   },
+   {
+    "file": "kalimba/Mbira6_Normal_MainSpirit_Ds3_k6_vl3_rr2.flac",
+    "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_D#3_k6_vl3_rr2.wav",
+    "midi": 63.097,
+    "sure": 1
+   },
+   {
+    "file": "kalimba/Mbira6_Normal_MainSpirit_Fs3_k10_vl3_rr2.flac",
+    "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_F#3_k10_vl3_rr2.wav",
+    "midi": 66.147,
+    "sure": 1
+   },
+   {
+    "file": "kalimba/Mbira6_Normal_MainSpirit_Fs3_k5_vl3_rr2.flac",
+    "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_F#3_k5_vl3_rr2.wav",
+    "midi": 66.164,
+    "sure": 1
+   },
+   {
+    "file": "kalimba/Mbira6_Normal_MainSpirit_Gs3_k11_vl3_rr2.flac",
+    "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_G#3_k11_vl3_rr2.wav",
+    "midi": 68.436,
+    "sure": 1
+   },
+   {
+    "file": "kalimba/Mbira6_Normal_MainSpirit_Gs3_k4_vl3_rr2.flac",
+    "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_G#3_k4_vl3_rr2.wav",
+    "midi": 68.444,
+    "sure": 1
+   },
+   {
+    "file": "kalimba/Mbira6_Normal_MainSpirit_B3_k12_vl3_rr2.flac",
+    "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_B3_k12_vl3_rr2.wav",
+    "midi": 71.181,
+    "sure": 1
+   },
+   {
+    "file": "kalimba/Mbira6_Normal_MainSpirit_B3_k3_vl3_rr2.flac",
+    "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_B3_k3_vl3_rr2.wav",
+    "midi": 71.182,
+    "sure": 1
+   },
+   {
+    "file": "kalimba/Mbira6_Normal_MainSpirit_B4_k15_vl3_rr2.flac",
+    "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_B4_k15_vl3_rr2.wav",
+    "midi": 71.194,
+    "sure": 0.99
+   }
+  ],
+  "cajonlow": [
+   {
+    "file": "cajonlow/Cajon_hit1_f_rr1.flac",
+    "from": "Idiophones/Struck Idiophones/Cajon/Cajon_hit1_f_rr1.wav"
+   },
+   {
+    "file": "cajonlow/Cajon_hit1_f_rr2.flac",
+    "from": "Idiophones/Struck Idiophones/Cajon/Cajon_hit1_f_rr2.wav"
+   },
+   {
+    "file": "cajonlow/Cajon_hit1_fff_rr1.flac",
+    "from": "Idiophones/Struck Idiophones/Cajon/Cajon_hit1_fff_rr1.wav"
+   },
+   {
+    "file": "cajonlow/Cajon_hit1_fff_rr2.flac",
+    "from": "Idiophones/Struck Idiophones/Cajon/Cajon_hit1_fff_rr2.wav"
+   }
+  ],
+  "cajonhigh": [
+   {
+    "file": "cajonhigh/Cajon_hit3_f_rr1.flac",
+    "from": "Idiophones/Struck Idiophones/Cajon/Cajon_hit3_f_rr1.wav"
+   },
+   {
+    "file": "cajonhigh/Cajon_hit3_f_rr2.flac",
+    "from": "Idiophones/Struck Idiophones/Cajon/Cajon_hit3_f_rr2.wav"
+   }
+  ],
+  "kick": [
+   {
+    "file": "kick/BDrumNew_hit_v5_rr1_Sum.flac",
+    "from": "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v5_rr1_Sum.wav"
+   },
+   {
+    "file": "kick/BDrumNew_hit_v5_rr2_Sum.flac",
+    "from": "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v5_rr2_Sum.wav"
+   }
+  ],
+  "snare": [
+   {
+    "file": "snare/Snare3M_HitSN_v3_rr1_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Snare Drum, Modern 2/Snare3M_HitSN_v3_rr1_Mid.wav"
+   },
+   {
+    "file": "snare/Snare3M_HitSN_v3_rr2_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Snare Drum, Modern 2/Snare3M_HitSN_v3_rr2_Mid.wav"
+   },
+   {
+    "file": "snare/Snare3M_HitSN_v4_rr1_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Snare Drum, Modern 2/Snare3M_HitSN_v4_rr1_Mid.wav"
+   },
+   {
+    "file": "snare/Snare3M_HitSN_v4_rr2_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Snare Drum, Modern 2/Snare3M_HitSN_v4_rr2_Mid.wav"
+   }
+  ],
+  "rim": [
+   {
+    "file": "rim/Snare3M_Xstick_v2_rr1_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Snare Drum, Modern 2/Snare3M_Xstick_v2_rr1_Mid.wav"
+   },
+   {
+    "file": "rim/Snare3M_Xstick_v2_rr2_Mid.flac",
+    "from": "Membranophones/Struck Membranophones/Snare Drum, Modern 2/Snare3M_Xstick_v2_rr2_Mid.wav"
+   }
+  ],
+  "hat": [
+   {
+    "file": "hat/HiHat_HitC_v2_rr1_Mid.flac",
+    "from": "Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v2_rr1_Mid.wav"
+   },
+   {
+    "file": "hat/HiHat_HitC_v2_rr2_Mid.flac",
+    "from": "Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v2_rr2_Mid.wav"
+   }
+  ],
+  "openhat": [
+   {
+    "file": "openhat/HiHat_HitOC_rr5_Mid.flac",
+    "from": "Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitOC_rr5_Mid.wav"
+   }
+  ],
+  "shaker": [
+   {
+    "file": "shaker/Mid_ShakerHighFaster_Down_rr1.flac",
+    "from": "Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerHighFaster_Down_rr1.wav"
+   },
+   {
+    "file": "shaker/Mid_ShakerHighFaster_Up_rr1.flac",
+    "from": "Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerHighFaster_Up_rr1.wav"
+   }
+  ],
+  "clap": [
+   {
+    "file": "clap/Clap_rr1.flac",
+    "from": "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav"
+   },
+   {
+    "file": "clap/Clap_rr2.flac",
+    "from": "Idiophones/Struck Idiophones/Claps/Clap_rr2.wav"
+   },
+   {
+    "file": "clap/Clap_rr3.flac",
+    "from": "Idiophones/Struck Idiophones/Claps/Clap_rr3.wav"
+   },
+   {
+    "file": "clap/Clap_rr4.flac",
+    "from": "Idiophones/Struck Idiophones/Claps/Clap_rr4.wav"
+   }
+  ],
+  "wood": [
+   {
+    "file": "wood/wood_click3_vl1.flac",
+    "from": "Idiophones/Struck Idiophones/Woodblock/wood_click3_vl1.wav"
+   },
+   {
+    "file": "wood/wood_click3_vl2.flac",
+    "from": "Idiophones/Struck Idiophones/Woodblock/wood_click3_vl2.wav"
+   }
+  ],
+  "log": [
+   {
+    "file": "log/LogDrumHi_MedM_v2_rr1_Sum.flac",
+    "from": "Idiophones/Struck Idiophones/Slit Drum/LogDrumHi_MedM_v2_rr1_Sum.wav"
+   },
+   {
+    "file": "log/LogDrumLo_MedM_v2_rr1_Sum.flac",
+    "from": "Idiophones/Struck Idiophones/Slit Drum/LogDrumLo_MedM_v2_rr1_Sum.wav"
+   }
+  ],
+  "tamb": [
+   {
+    "file": "tamb/Tamb1_Hit_v2_rr1_Mid.flac",
+    "from": "Idiophones/Struck Idiophones/Tambourine 1/Tamb1_Hit_v2_rr1_Mid.wav"
+   }
+  ],
+  "crash": [
+   {
+    "file": "crash/cymbal_crash1_mf1.flac",
+    "from": "Idiophones/Struck Idiophones/Clash Cymbals 1/cymbal_crash1_mf1.wav"
+   }
+  ]
+ }
+}
