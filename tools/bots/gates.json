@@ -1,0 +1,9 @@
+{
+  "gates": [
+    { "name": "idle rolls nothing", "policy": "idle", "stage": 1, "games": 40, "metric": "rolls", "agg": "max", "max": 0 },
+    { "name": "every tap rolls a die", "policy": "random", "stage": 1, "games": 80, "metric": "rolls", "agg": "min", "min": 19, "max": 20 },
+    { "name": "eager taps heat up", "policy": "eager", "stage": 1, "games": 80, "metric": "hotShare", "min": 0.5, "max": 1 },
+    { "name": "slow taps stay calm", "policy": "random", "stage": 1, "games": 80, "metric": "hotShare", "max": 0.6 },
+    { "name": "dice are fair", "policy": "eager", "stage": 2, "games": 80, "metric": "pips", "min": 3.3, "max": 3.7 }
+  ]
+}
