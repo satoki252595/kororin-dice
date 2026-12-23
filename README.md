@@ -11,7 +11,7 @@ points. Every animal with two gift cards doubles all points once; the giant King
 | `src/game/director.ts` | owns the run, plays the events of the rules as a show |
 | `src/game/view.ts`, `gags.ts` | the 3D stage; what the creatures do when a gift works |
 | `src/game/ui.ts`, `giftart.ts` | HUD, gift cards with moving pictures, result |
-| `src/art/` | cast, islands, flowers, effects: instanced, at most 21 draw calls |
+| `src/art/` | cast, islands, flowers, effects: instanced, at most 25 draw calls |
 | `src/shell/` | phone shell: loop, sound, save, offline, pause |
 | `tests/design/` | the design core of the brief; `tests/parity/` plays 240 runs against it |
 
