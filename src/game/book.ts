@@ -85,7 +85,7 @@ export class Book {
     const grid = el('div', 'grid', body);
     for (const id of ITEM_IDS) {
       const has = d.got.includes(id), on = d.wear[who] === id;
-      const b = button(`cell${has ? '' : ' lock'}${on ? ' on' : ''}`, grid, `<img alt="" src="${pics.item(who, id)}"><span>${has ? itemName(id) : '？？？'}</span>${d.fresh.includes(id) ? '<b class="k-new">NEW</b>' : ''}`, () => {
+      const b = button(`cell${has ? '' : ' lock'}${on ? ' on' : ''}`, grid, `<img alt="" src="${pics.item(who, id, true)}"><span>${has ? itemName(id) : '？？？'}</span>${d.fresh.includes(id) ? '<b class="k-new">NEW</b>' : ''}`, () => {
         this.at = id;
         if (has) {
           d.wear[who] = on ? '' : id;

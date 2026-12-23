@@ -339,6 +339,8 @@ class Kororin implements Game {
     },
     photo: (o: Partial<Shot> = {}) => drawShot(this.view, { title: GAME.title, line: 'わたしの しま', score: spoken(252_870_000), cleared: 5, king: 1, leader: 'うさ', ...o }).toDataURL(),
     sharing: () => this.share.ready,
+    /** What stands on a cell in the picture. */
+    ent: (cell: number) => structuredClone({ v: this.view.board[cell]?.v, act: this.view.board[cell]?.act?.type }),
     bot: (name: string | null = 'human:match') => {
       this.bot = name ? { name, wait: 0.4, m: 0, r: rng(this.show.seed + 99) } : null;
       return name;

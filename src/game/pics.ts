@@ -8,6 +8,7 @@ export class Pics {
   private readonly view: View;
   private lands: string[] = [];
   private readonly sheets = new Map<number, string[]>();
+  private readonly ones = new Map<string, string>();
   private worn: string[] = [];
   private wornFor = '';
 
@@ -31,11 +32,15 @@ export class Pics {
     if (!this.lands.length) this.lands = this.cut(this.view.lands(LAND), LAND);
     return this.lands[theme] ?? '';
   }
-  /** One animal with one accessory. */
-  item(v: number, id: string): string {
+  /** One animal with one accessory. The picture book takes all of them at once, the result only the one it shows. */
+  item(v: number, id: string, all = false): string {
     let s = this.sheets.get(v);
-    if (!s) this.sheets.set(v, (s = this.cut(this.view.items(v, ITEM), ITEM)));
-    return s[ITEMS.findIndex((i) => i.id === id)] ?? '';
+    if (!s && all) this.sheets.set(v, (s = this.cut(this.view.items(v, ITEM), ITEM)));
+    if (s) return s[ITEMS.findIndex((i) => i.id === id)] ?? '';
+    const key = `${v}${id}`;
+    let one = this.ones.get(key);
+    if (!one) this.ones.set(key, (one = this.view.heads([{ v, id }], 1, ITEM).toDataURL()));
+    return one;
   }
   /** An animal in what it wears now. */
   face(v: number): string {

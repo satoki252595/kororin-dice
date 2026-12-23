@@ -329,7 +329,7 @@ export function candyMaterial(creatures = false): THREE.MeshLambertMaterial {
         vFx = vec3(iFx.x, step(8.5, aKind), step(7.5, iFx.y));`);
       s.fragmentShader = 'varying vec3 vFx;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float luma = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.62, 0.05) * (0.12 + 1.05 * luma), vFx.z * 0.86);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.68, 0.05) * (0.2 + 1.35 * luma), vFx.z * 0.88);
         float up = max(vFx.x, 0.0), back = min(vFx.x, 0.0);
         diffuseColor.rgb *= vFx.y > 0.5 ? vec3(1.0 + up * 40.0, 1.0 + up * 40.0, 1.0 + up * 20.0) : vec3(1.0 + up * 1.6) + back * vec3(1.0, 0.9, 0.55);`);
     }

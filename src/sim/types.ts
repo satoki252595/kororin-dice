@@ -132,7 +132,8 @@ export interface SimResult {
   /** ぶう families that hugged (gift p3). */
   hugs: number;
   /** Pinwheel or cloud: after `at` waves these creatures slid. */
-  move: { at: number; cells: { from: number; to: number; v: number }[] } | null;
+  /** `turn`: which ring it belongs to; the rings turn one after the other. */
+  move: { at: number; cells: { from: number; to: number; v: number; turn: number }[] } | null;
   /** The twist after the throw (the cloud moved on). */
   twist: Twist | null;
   /** Mushrooms that bounced. */
@@ -213,7 +214,7 @@ export type GameEvent =
   | { t: 'island'; king?: boolean; small?: boolean; n?: number }
   | { t: 'throw'; cell: number; v: number; king: boolean; slot: number; bumped: Bump[]; after: number[]; bounced?: number[] }
   | ({ t: 'wave' } & Wave)
-  | { t: 'move'; cells: { from: number; to: number; v: number }[] }
+  | { t: 'move'; cells: { from: number; to: number; v: number; turn: number }[] }
   | { t: 'map'; choices: MapChoice[] }
   | { t: 'result'; chips: number; pops: number; mult: number; waves: number; bank: number; petals: number[]; watered: number; crowns: number }
   | { t: 'bonus' }

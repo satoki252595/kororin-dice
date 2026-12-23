@@ -23,7 +23,10 @@ export async function open(page: Page, query = ''): Promise<void> {
 }
 
 export async function startGame(page: Page): Promise<void> {
-  await page.locator('.gs-start-gate').tap({ position: { x: 60, y: 120 } });
+  // who has finished a run gets the home instead of a title that is one big button
+  const own = page.locator('.k-home [data-play=resume], .k-home [data-play=new]');
+  if (await own.count()) await own.tap();
+  else await page.locator('.gs-start-gate').tap({ position: { x: 60, y: 120 } });
   await expect(page.locator('.gs-start-gate')).toHaveCount(0);
   await expect.poll(async () => (await shell(page)).paused).toBe(false);
 }

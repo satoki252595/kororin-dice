@@ -237,7 +237,7 @@ test('closing the page in the middle of the finale keeps the score', async ({ pa
   expect(score).toBeGreaterThan(0);
   await page.reload();
   await page.waitForFunction(() => window.__dbg);
-  await expect(page.getByText(START)).toBeVisible();
+  await expect(page.locator('.k-home')).toBeVisible();
   expect((await state(page)).best).toBe(score);
   const wins = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.endsWith('save')).map(([, v]) => (JSON.parse(v) as { data: { wins: number } }).data.wins));
   expect(wins).toEqual([1]);
@@ -288,8 +288,9 @@ test('the first run explains the one rule; long chains are ringed', async ({ pag
   expect(s.strong.length).toBeGreaterThan(0);
   expect(s.strong.length).toBeLessThan(s.lit.length);
   const words = await run(page, (d) => {
-    const seen = new Set<string>();
-    d.act(d.advise('plan:match'));
+    const seen = new Set<string>(), s = d.state();
+    // a quiet throw: a big one would clear the low first goal at once
+    d.act({ type: 'throw', slot: 1, cell: s.lit.find((c) => !s.strong.includes(c)) });
     for (let i = 0; i < 400; i++) {
       d.step(1);
       seen.add(d.state().ui.word ?? '');
@@ -297,7 +298,7 @@ test('the first run explains the one rule; long chains are ringed', async ({ pag
     return [...seen].join('|');
   }, 0);
   expect(words).toMatch(/にん そろった！/);
-  await expect(page.locator('.k-sum .k-order img')).toHaveCount(6);
+  await expect(page.locator('.k-orderbar .k-order img')).toHaveCount(6);
 });
 
 test('a damaged or outdated run never stops the title', async ({ page }) => {

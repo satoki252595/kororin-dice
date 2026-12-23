@@ -48,7 +48,10 @@ export function openPhone(browser, size, more = {}) {
 
 /** Tap the title away and wait until the game runs. */
 export async function startGame(page) {
-  await page.locator('.gs-start-gate').tap({ position: { x: 60, y: 120 } });
+  // who has finished a run gets the home instead of a title that is one big button
+  const own = page.locator('.k-home [data-play=resume], .k-home [data-play=new]');
+  if (await own.count()) await own.tap();
+  else await page.locator('.gs-start-gate').tap({ position: { x: 60, y: 120 } });
   await page.waitForFunction(() => !document.querySelector('.gs-start-gate') && !window.__dbg?.shell().paused);
 }
 

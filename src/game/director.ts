@@ -5,7 +5,7 @@
  */
 import { JOY, SAD, SPECIES } from '../art/cast';
 import { KING_THEME, THEMES } from '../art/world';
-import { bloomOf, canPlace, CFG, EMPTY, contextOf, createRun, FLOWER, KING_AREA, KING_SMALL, LEADERS, lv, N, NB, openAt, popSpots, ROCK, RULES, simulate, teamIdOf, teamMult, TWISTS, rng } from '../sim/core';
+import { bloomOf, canPlace, CFG, EMPTY, contextOf, createRun, FLOWER, KING_AREA, KING_SMALL, LEADERS, lv, N, NB, netMoves, openAt, popSpots, ROCK, RULES, simulate, teamIdOf, teamMult, TWISTS, rng } from '../sim/core';
 import type { TwistId } from '../sim/ext-data';
 import type { Command, GameEvent, Gifts, Island, Run, RunState, Wave } from '../sim/types';
 import { beforePop, kitten, lastOf, onLand, withPop } from './gags';
@@ -546,7 +546,8 @@ export class Director {
     const board = t.after.slice();
     for (const w of ev) {
       if (w.t === 'move') {
-        // the pops have settled: now the island itself moves
+        // the pops have settled and everybody has turned: now the island itself moves
+        if (!waves.length) d += 0.14;
         view.later(d, () => this.moveOn(w.cells, o.isl));
         d += 0.56;
       }
@@ -561,9 +562,9 @@ export class Director {
       if (o.bloom) view.later(0.12, () => this.playBloom(o.bloom!, ev, o.island));
     });
   }
-  private moveOn(cells: readonly { from: number; to: number }[], isl: Island): void {
+  private moveOn(cells: Of<'move'>['cells'], isl: Island): void {
     const { view, port } = this, wind = isl.twist?.id === 'cloud';
-    view.slide(cells);
+    view.slide(netMoves(cells));
     view.twist = isl.twist;
     port.sfx(wind ? 'wind' : 'whirl');
     if (wind) return;
@@ -1203,7 +1204,7 @@ export class Director {
       phase: this.phase, corePhase: S.phase, rolling: this.rolling, ready: this.ready, rate: this.rate, seed: this.seed, island: S.island, hearts: S.hearts,
       board: isl.board.slice(), hand: S.hand.slice(), kingV: S.kingV ?? null, petals: isl.petals.slice(), buds: isl.buds.slice(), star: isl.star, bank: isl.bank, goal: isl.goal,
       reached: isl.bank * bloomOf(isl.petals), throwsLeft: isl.throwsLeft, offer: S.offer.slice(), gifts: { ...S.gifts }, order: S.order.slice(), score: S.score, over: S.over, win: S.win,
-      aim: this.aim, lit: this.view.lit.slice(), strong: this.view.strong.slice(), faint: this.view.faint.slice(), hot: this.hot, stars: this.stars, shown: this.view.board.map((e, i) => (e ? (e.act?.type === 'roll' ? e.act.to : e.v) : isl.board[i] === FLOWER ? FLOWER : EMPTY)), cmds: this.cmds.length,
+      aim: this.aim, lit: this.view.lit.slice(), strong: this.view.strong.slice(), faint: this.view.faint.slice(), hot: this.hot, stars: this.stars, shown: this.view.board.map((e, i) => (e ? (e.act?.type === 'roll' ? e.act.to : e.v) : isl.board[i]! < EMPTY ? isl.board[i]! : EMPTY)), cmds: this.cmds.length,
     };
   }
 }

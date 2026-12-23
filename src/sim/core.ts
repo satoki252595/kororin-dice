@@ -290,13 +290,13 @@ export function simulate(isl: Pick<Island, 'board' | 'buds' | 'petals' | 'star'>
       moved = true;
       move = { at: waves.length, cells: [] };
       const rings = tw!.id === 'wheel' ? tw!.cells.map((w) => RING[w]!) : [ROW_CELLS[tw!.row]!];
-      for (const ring of rings) {
+      for (const [turn, ring] of rings.entries()) {
         const live = ring.filter((i) => B[i]! >= EMPTY);
         const was = live.map((i) => B[i]!);
         live.forEach((i, n) => {
           const to = live[(n + 1) % live.length]!;
           B[to] = was[n]!;
-          if (was[n]! >= 0) move!.cells.push({ from: i, to, v: was[n]! });
+          if (was[n]! >= 0) move!.cells.push({ from: i, to, v: was[n]!, turn });
         });
       }
       if (tw!.id === 'cloud') twist = { ...tw!, row: (tw!.row + 1) % ROWS.length };
@@ -451,6 +451,20 @@ function quickPops(board: readonly number[], cell: number, v: number): number {
     }
   }
   return pops;
+}
+
+/**
+ * Two pinwheels may share cells: their rings turn one after the other, and somebody can be carried
+ * by both. Where everybody ends up, for a picture that moves them all at once.
+ */
+export function netMoves(cells: readonly { from: number; to: number; turn: number }[]): { from: number; to: number }[] {
+  const start = new Map<number, number>(); // cell -> where the one standing there came from
+  for (const turn of new Set(cells.map((m) => m.turn))) {
+    const ring = cells.filter((m) => m.turn === turn), who = ring.map((m) => start.get(m.from) ?? m.from);
+    for (const m of ring) start.delete(m.from);
+    ring.forEach((m, i) => start.set(m.to, who[i]!));
+  }
+  return [...start].map(([to, from]) => ({ from, to }));
 }
 
 // ---------------------------------------------------------------- a run

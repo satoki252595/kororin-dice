@@ -368,6 +368,12 @@ export class View {
       const e = who[i], to = cells[m.to]!;
       if (!e) return;
       this.stand(e);
+      // still turning: it is already who it is going to be
+      if (e.act?.type === 'roll') {
+        e.v = e.act.to;
+        e.angle = e.y = 0;
+        e.act = null;
+      }
       this.board[m.to] = e;
       // the last one of a row leaps back over all the others
       const far = Math.hypot(to.x - e.x, to.z - e.z) > 1.8;

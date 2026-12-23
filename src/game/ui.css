@@ -227,6 +227,7 @@
 .k-book .who img { width: 100%; height: 100%; object-fit: contain; }
 .k-book .grid { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: min-content; gap: 8px; padding: 4px; align-content: start; }
 .k-book .cell { position: relative; min-width: 0; padding: 2px 0 6px; border-radius: 18px; background: #fff; font-size: 12px; line-height: 1.25; }
+.k-book .cell span { display: block; word-break: keep-all; }
 .k-book .cell img { display: block; width: min(100%, 72px); aspect-ratio: 1; margin: 0 auto; }
 .k-book .cell.on { box-shadow: 0 0 0 4px #ff3d7f; }
 .k-book .cell.lock { background: #dcd7ef; color: #6d659a; }
