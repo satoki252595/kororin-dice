@@ -47,7 +47,7 @@ export interface TapOverlay {
  */
 export function tapOverlay(
   parent: HTMLElement,
-  opts: { label: string; title?: string; className?: string; link?: { text: string; href: string }; onTap: () => void; onTouchEnd?: () => void },
+  opts: { label: string; title?: string; titleNode?: HTMLElement; content?: HTMLElement; className?: string; link?: { text: string; href: string }; onTap: () => void; onTouchEnd?: () => void },
 ): TapOverlay {
   ensureStyle();
   const el = document.createElement('div');
@@ -57,9 +57,11 @@ export function tapOverlay(
   if (opts.title) {
     const t = document.createElement('div');
     t.className = 'gs-title';
-    t.textContent = opts.title;
+    if (opts.titleNode) t.append(opts.titleNode);
+    else t.textContent = opts.title;
     el.appendChild(t);
   }
+  if (opts.content) el.appendChild(opts.content);
   const l = document.createElement('div');
   l.className = 'gs-label';
   l.textContent = opts.label;

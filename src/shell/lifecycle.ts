@@ -26,6 +26,8 @@ export interface LifecycleOptions {
   /** Continue the game (e.g. `loop.resume('lifecycle')`). */
   onResume: () => void;
   label?: string;
+  /** What the pause screen shows above the label (settings, the team); made at every pause. */
+  content?: () => HTMLElement | undefined;
 }
 
 export interface Lifecycle {
@@ -54,7 +56,9 @@ export function installLifecycle(opts: LifecycleOptions): Lifecycle {
     paused = true;
     opts.onPause(reason);
     opts.audio?.suspend();
+    const content = opts.content?.();
     overlay = tapOverlay(opts.parent, {
+      ...(content ? { content } : {}),
       label: opts.label ?? RESUME_LABEL,
       className: 'gs-resume',
       onTap: () => {

@@ -1,0 +1,795 @@
+/**
+ * The director: owns the run, gives every command to the rules core, and plays the events that
+ * come back as a show. The core is always ahead of the picture, so the player never waits: a new
+ * throw during a chain finishes the chain at once and starts.
+ */
+import { JOY, SAD, SPECIES } from '../art/cast';
+import { KING_THEME, THEMES } from '../art/world';
+import { bloomOf, CFG, createRun, EMPTY, FLOWER, KING_AREA, lv, N, openAt, popSpots, simulate } from '../sim/core';
+import type { Command, GameEvent, Gifts, Island, Run, RunState, Wave } from '../sim/types';
+import { full, partnerOf, short, workingIn } from './gifts';
+import { clamp } from './layout';
+import type { Ui } from './ui';
+import type { FlowerState, View } from './view';
+
+export type Phase = 'title' | 'play' | 'show' | 'miss' | 'gift' | 'over';
+export interface SoundPort {
+  sfx(name: string, o?: { step?: number; gain?: number; pan?: number }): void;
+  /** 0 = calm, 1 = fever. */
+  heat(x: number): void;
+  hitStop(ms: number): void;
+}
+export interface Progress {
+  seed: number;
+  cmds: Command[];
+}
+export interface DirectorHooks {
+  /** After every command: keep the run (null = nothing to go on with). */
+  save(run: Progress | null): void;
+  /** The run is over; returns the best score before it. */
+  finished(score: number, win: boolean, cleared: number): number;
+  newSeed(): number;
+  gift(id: string): void;
+}
+type Of<T extends GameEvent['t']> = Extract<GameEvent, { t: T }>;
+
+/** How fast a chain runs while the player already aims the next throw. */
+const HURRY = 4;
+
+export class Director {
+  phase: Phase = 'title';
+  run: Run;
+  seed = 1;
+  /** Speed of the show: 1, or more while the player is in a hurry. */
+  rate = 1;
+  /** A chain is still rolling (the core has long finished it). */
+  rolling = false;
+  aim: { slot: number; cell: number } | null = null;
+  slot = 1;
+  /** Throws of this player's very first run: the thumb shows how until the first one. */
+  teach = false;
+  private cmds: Command[] = [];
+  private finish: ((quick: boolean) => void) | null = null;
+  private bank = 0;
+  private petals: number[] = [];
+  private team: string[] = [];
+  private results: Of<'over'> | null = null;
+  private onAgain: (() => void) | null = null;
+  private stamp = 0;
+  private aimKey = '';
+  private readonly view: View;
+  private readonly ui: Ui;
+  private readonly port: SoundPort;
+  private readonly hooks: DirectorHooks;
+
+  constructor(view: View, ui: Ui, port: SoundPort, hooks: DirectorHooks) {
+    this.view = view;
+    this.ui = ui;
+    this.port = port;
+    this.hooks = hooks;
+    this.run = createRun({ seed: 1 });
+  }
+  get S(): RunState {
+    return this.run.S;
+  }
+  /** True when a throw would be accepted. */
+  get ready(): boolean {
+    return this.phase === 'play' && (this.S.phase === 'play' || this.S.phase === 'king') && !this.view.flying;
+  }
+
+  // ---------------------------------------------------------------- run and islands
+
+  start(seed: number, cmds: readonly Command[] = []): void {
+    const { view, ui } = this;
+    this.seed = seed;
+    this.run = createRun({ seed });
+    this.cmds = [];
+    for (const c of cmds) if (this.run.cmd(c)) this.cmds.push(c);
+    if (this.S.over) return this.start(seed);
+    this.team = [...this.S.order];
+    this.results = null;
+    this.onAgain = null;
+    view.reset(seed);
+    view.title = false;
+    ui.closeSheet();
+    ui.hideGifts();
+    ui.clearWords();
+    ui.showHud(true);
+    ui.freeLine();
+    this.stamp++;
+    if (this.S.phase === 'gift') this.showOffer(true);
+    else this.enterIsland(true);
+    this.hooks.save(this.cmds.length ? { seed, cmds: this.cmds } : null);
+  }
+
+  /** Testers changed the run behind the show: draw what it says now. */
+  adopt(): void {
+    this.team = [...this.S.order];
+    this.cmds = [];
+    this.enterIsland(true);
+  }
+  grant(ids: readonly string[]): void {
+    for (const id of ids) {
+      this.S.gifts[id] = lv(this.S.gifts, id) + 1;
+      this.S.order.push(id);
+    }
+    this.adopt();
+  }
+  fakeOffer(ids: string[]): void {
+    this.S.offer = ids;
+    this.showOffer(true);
+  }
+
+  private enterIsland(now: boolean): void {
+    const { view, ui, S } = this, isl = S.isl, king = isl.king;
+    view.stopTimers();
+    this.phase = 'play';
+    this.rolling = false;
+    this.finish = null;
+    this.rate = 1;
+    this.aim = null;
+    this.stamp++;
+    view.setTheme(king ? KING_THEME : Math.min(S.island, KING_THEME - 1), now);
+    view.king = null;
+    view.rays = 0;
+    view.lift = 0;
+    view.star = isl.star;
+    const wait = now ? 0.02 : 0.5;
+    this.takeFlowers(isl);
+    for (let i = 0; i < N; i++) {
+      const v = isl.board[i]!;
+      if (v >= 0) view.put(i, v, wait + view.layout.cells[i]!.r * 0.05 + view.layout.cells[i]!.i * 0.02, 5);
+      else view.board[i] = null;
+    }
+    view.hand = [...S.hand];
+    view.handAge = [-wait - 0.2, -wait - 0.27, -wait - 0.34];
+    view.kingHand = king ? S.kingV! : -1;
+    view.selected = this.slot = 1;
+    view.handOn = true;
+    this.bank = isl.bank;
+    this.petals = [...isl.petals];
+    ui.freeLine();
+    ui.showHud(true);
+    ui.setShelf(this.team, S.island);
+    ui.setIsland({ goal: isl.goal, star: isl.star, king });
+    ui.setLeft(isl.throwsLeft, S.hearts, king);
+    ui.setTotals({ bank: this.bank, sum: bloomOf(this.petals) }, true);
+    this.port.heat(king || isl.throwsLeft === 1 ? 1 : 0);
+    if (king) {
+      view.rays = 0.55;
+      ui.setBig(S.banks * S.bestBloom, 'さいごの いっとう！ おうさまを なげて！', true);
+      view.later(wait + 0.3, () => {
+        ui.shout('おうさま とうじょう！', { size: 34, tone: 'gold', life: 1.4 });
+        this.port.sfx('king');
+        view.parts.burst('star', 0, 1.5, 2.5, { n: 26, speed: 5, up: 5, size: 0.5, colors: ['#fff36b', '#ffffff'], life: 1 });
+      });
+    } else if (isl.thrown === 0) {
+      view.later(wait + 0.62, () => {
+        view.thump(0, 0, 0.8);
+        ui.shout(THEMES[S.island]?.name ?? '', { size: 36, tone: 'gold', life: 0.9 });
+        this.port.sfx('land', { gain: 0.7 });
+      });
+      for (const [id, at] of [['f0', 0], ['f1', 1], ['f4', 2], ['t0', 3]] as const) if (lv(S.gifts, id)) view.later(wait + 0.7 + at * 0.12, () => this.work(id));
+    }
+    this.showLit();
+  }
+
+  private takeFlowers(isl: Island): void {
+    const open = openAt(this.S.gifts);
+    this.view.flowers = isl.buds.map((cell, n): FlowerState => ({ cell, petals: isl.petals[n]!, shown: isl.petals[n]!, open: isl.petals[n]! >= open, joy: 0 }));
+  }
+  private showLit(): void {
+    const { S, view } = this;
+    view.lit = this.phase === 'play' && !this.rolling && !S.isl.king && S.hand[this.slot] !== undefined ? popSpots(S.isl, S.hand[this.slot]!, S.gifts) : [];
+    const hint = this.teach && this.cmds.length === 0 && this.phase === 'play';
+    view.hint = hint ? { slot: this.slot, cell: this.hintCell() } : null;
+  }
+  private hintCell(): number {
+    const { view } = this;
+    return view.lit.length ? view.lit.reduce((a, b) => (Math.abs(b - 19) < Math.abs(a - 19) ? b : a)) : 19;
+  }
+  private work(id: string): void {
+    this.ui.work(id);
+    this.port.sfx('work');
+  }
+
+  // ---------------------------------------------------------------- commands
+
+  /** Every command of the player, the bots and `__dbg.act` comes through here. */
+  act(cmd: unknown): boolean {
+    const c = cmd as { type?: string; slot?: number; cell?: number; i?: number };
+    switch (c.type) {
+      case 'throw':
+        return this.throwDie(c.slot ?? this.slot, c.cell ?? -1);
+      case 'aim':
+        return this.setAim(c.cell === undefined || c.cell < 0 ? null : { slot: c.slot ?? this.slot, cell: c.cell });
+      case 'gift':
+        return this.takeGift(c.i ?? 0);
+      case 'again':
+        return this.again();
+      case 'hurry':
+        return this.hurry();
+      default:
+        return false;
+    }
+  }
+
+  select(slot: number): void {
+    if (slot === this.slot || this.S.isl.king) return;
+    this.slot = this.view.selected = slot;
+    this.showLit();
+  }
+  setAim(a: { slot: number; cell: number } | null): boolean {
+    if (a && (!this.ready || this.S.isl.board[a.cell] === FLOWER)) a = null;
+    if (a) this.select(a.slot);
+    this.aim = a;
+    // the chain on the lawn hurries up while the next throw is being aimed
+    if (this.phase === 'play') this.rate = a && this.rolling ? HURRY : 1;
+    return !!a;
+  }
+  hurry(): boolean {
+    if (this.phase !== 'show') return false;
+    this.rate = 6;
+    return true;
+  }
+  again(): boolean {
+    const f = this.onAgain;
+    if (!f) return false;
+    this.onAgain = null;
+    this.port.sfx('tap');
+    f();
+    return true;
+  }
+
+  private throwDie(slot: number, cell: number): boolean {
+    if (!this.ready) return false;
+    this.settle();
+    const { view, ui, S } = this, isl = S.isl, king = isl.king;
+    if (king) slot = 1;
+    const v = king ? S.kingV! : S.hand[slot];
+    const old = isl.board.slice(), first = isl.thrown === 0, island = S.island, gifts: Gifts = { ...S.gifts };
+    const cmd: Command = { type: 'throw', slot, cell };
+    const ev = this.run.cmd(cmd);
+    if (!ev || v === undefined) return false;
+    this.cmds.push(cmd);
+    this.hooks.save(S.over ? null : { seed: this.seed, cmds: this.cmds });
+    this.aim = null;
+    view.hint = null;
+    view.lit = [];
+    this.stamp++;
+    this.rolling = true;
+    this.rate = 1;
+    this.results = (ev.find((e) => e.t === 'over') as Of<'over'>) ?? null;
+    this.port.sfx('whoosh', { pan: (slot - 1) * 0.4 });
+    if (king) {
+      this.phase = 'show';
+      this.playKing(v, cell, ev);
+      return true;
+    }
+    view.hand[slot] = -1;
+    const left = Math.max(0, (S.isl === isl ? isl.throwsLeft : 0));
+    ui.setLeft(S.isl === isl ? left : isl.throwsLeft, S.hearts, false);
+    const bloom = ev.find((e) => e.t === 'bloom') as Of<'bloom'> | undefined;
+    if (bloom) this.phase = 'show';
+    view.throwDie(slot, v, cell, 0.32, () => this.land(cell, v, ev, { old, first, gifts, island, bloom, isl, slot }));
+    this.finish = (quick) => this.endThrow(ev, isl, slot, quick);
+    return true;
+  }
+
+  private land(cell: number, v: number, ev: readonly GameEvent[], o: { old: number[]; first: boolean; gifts: Gifts; island: number; bloom: Of<'bloom'> | undefined; isl: Island; slot: number }): void {
+    const { view } = this, c = view.layout.cells[cell]!;
+    const t = ev.find((e) => e.t === 'throw') as Of<'throw'>;
+    view.launch(cell, 0.6);
+    view.put(cell, v, -1);
+    const e = view.board[cell]!;
+    e.land = 0;
+    e.flash = 0.7;
+    e.mood = JOY;
+    e.moodT = 0.4;
+    view.thump(c.x, c.z, 1);
+    view.rings.wave(c.x, c.z, 1.9, '#ffffff', 0.4);
+    view.parts.burst('puff', c.x, 0.15, c.z, { n: 10, speed: 2.6, up: 1, size: 0.42, life: 0.4, gravity: 1, colors: ['#ffffff', '#f2ffd8'] });
+    view.kick(0.35);
+    this.port.sfx('land', { pan: this.pan(c.x) });
+    t.bumped.forEach((b, i) => {
+      const d = 0.05 + i * 0.022;
+      view.roll(b.i, b.to, c.x, c.z, d);
+      view.later(d + 0.16, () => this.port.sfx('flip', { step: b.to, gain: 0.6, pan: this.pan(view.layout.cells[b.i]!.x) }));
+    });
+    const waves = ev.filter((e_): e_ is Of<'wave'> => e_.t === 'wave');
+    let d = 0.42;
+    const board = t.after.slice();
+    for (const w of waves) {
+      view.later(d, () => this.wave(w, waves.length, o.gifts, { thrownCell: cell, board: board.slice(), petals: this.petals, buds: o.isl.buds }));
+      d += Math.max(0.42, 0.62 - w.k * 0.035);
+    }
+    view.later(waves.length ? d - 0.04 : d, () => {
+      const f = this.finish;
+      this.finish = null;
+      f?.(false);
+      if (o.bloom) view.later(0.25, () => this.playBloom(o.bloom!, ev, o.island));
+    });
+  }
+  private pan(x: number): number {
+    return clamp(x / 5, -0.6, 0.6);
+  }
+
+  /** One pop with everything it does: leave, feed the flowers, turn the next ring. */
+  private wave(w: Wave, of: number, gifts: Gifts, o: { thrownCell: number; board: readonly number[]; petals: readonly number[]; buds: readonly number[] }): void {
+    const { view, ui, port } = this, cells = view.layout.cells;
+    const n = w.popped.length, tier = n >= 14 ? 3 : n >= 7 ? 2 : 1;
+    let cx = 0, cz = 0;
+    for (const p of w.popped) {
+      view.swell(p.i);
+      cx += cells[p.i]!.x / n;
+      cz += cells[p.i]!.z / n;
+    }
+    const busy = !!this.aim;
+    view.later(0.17, () => {
+      for (const p of w.popped) this.burst(p.i, p.v, tier);
+      view.thump(cx, cz, 0.6 + tier * 0.3);
+      view.kick(0.16 + tier * 0.2, tier * 0.014);
+      port.sfx('pop', { step: Math.min(14, w.k - 1), pan: this.pan(cx) });
+      if (tier > 1) port.sfx('boom', { gain: tier === 3 ? 1 : 0.6 });
+      if (tier === 3) {
+        view.rays = 1;
+        ui.flashNow(0.3);
+        view.parts.rain(90, 3.4, 7, 4);
+        view.later(1.3, () => {
+          if (this.phase === 'play') view.rays = 0;
+        });
+      }
+      if (!busy) {
+        const text = tier === 3 ? 'ころりん フィーバー！' : w.k > 1 ? `${w.k} れんさ！` : tier === 2 ? 'ぽぽぽーん！' : 'ぽん！';
+        ui.shout(text, { size: 28 + tier * 7 + Math.min(4, w.k - 1) * 3, tone: tier === 3 ? 'hot' : tier === 2 || w.k > 2 ? 'gold' : 'white', life: 0.7 });
+      }
+      const at = view.layout.screenOf(cx, 1.2, cz);
+      ui.gain(`+${full(w.chips)}`, at.x, at.y);
+      this.bank += w.chips;
+      this.feed(w.petalUp, cx, cz, gifts);
+      ui.setTotals({ bank: this.bank, sum: bloomOf(this.petals) });
+      workingIn(w, gifts, o).forEach((id, i) => view.later(i * 0.07, () => this.work(id)));
+      w.bumped.forEach((b, i) => {
+        const d = 0.02 + (i % 7) * 0.012;
+        view.roll(b.i, b.to, cx, cz, d);
+        if (i < 6) view.later(d + 0.16, () => port.sfx('flip', { step: b.to, gain: 0.45, pan: this.pan(cells[b.i]!.x) }));
+      });
+      if (w.k === of && of >= 3) view.feel(JOY, 0.9, 0.6);
+    });
+  }
+  private burst(i: number, v: number, tier: number): void {
+    const { view } = this, c = view.layout.cells[i]!, sp = SPECIES[v]!;
+    view.launch(i, tier / 2);
+    view.parts.burst('confetti', c.x, 0.7, c.z, { n: 3 + tier * 2, speed: 3, up: 6, size: 0.17, colors: [sp.body, sp.rim, '#ffffff'], life: 0.9 });
+    view.parts.burst('star', c.x, 0.7, c.z, { n: 1 + tier, speed: 2.4, up: 4, size: v === view.star ? 0.5 : 0.34, colors: ['#fff36b', '#ffffff'], life: 0.6, gravity: 6 });
+    view.parts.burst('puff', c.x, 0.4, c.z, { n: 2, speed: 0.6, up: 0.4, size: 0.8, life: 0.22, gravity: 0, colors: [sp.rim] });
+    view.rings.wave(c.x, c.z, 0.85, '#ffffff', 0.3);
+    if (tier > 1) view.mini(v, c.x, c.z, tier - 1);
+  }
+  private feed(ups: readonly { n: number; up: number; to: number }[], x: number, z: number, gifts: Gifts): void {
+    const { view, port } = this, open = openAt(gifts);
+    for (const u of ups) {
+      view.petalsTo(u.n, Math.min(6, u.up), x, z);
+      this.petals[u.n] = u.to;
+      const f = view.flowers[u.n]!;
+      view.later(0.36, () => {
+        f.petals = Math.max(f.petals, u.to);
+        f.joy = 1;
+        port.sfx('petal', { step: Math.min(12, u.to) });
+        if (!f.open && u.to >= open) {
+          f.open = true;
+          const c = view.layout.cells[f.cell]!;
+          port.sfx('open');
+          view.parts.burst('petal', c.x, 0.7, c.z, { n: 14, speed: 3, up: 4, size: 0.3, life: 0.9, gravity: 4, colors: ['#ff5fa8', '#ffb5d8', '#ffffff'] });
+          view.rings.wave(c.x, c.z, 1.7, '#ffd21f', 0.5);
+          this.ui.shout('はなが さいた！', { tone: 'pink', size: 32, life: 0.8, wait: true });
+        }
+      });
+    }
+  }
+
+  /** The chain is over (or cut short): the picture becomes exactly what the core says. */
+  private endThrow(ev: readonly GameEvent[], isl: Island, slot: number, quick = false): void {
+    const { view, ui, S, port } = this;
+    const r = ev.find((e) => e.t === 'result') as Of<'result'>, last = S.isl !== isl || S.phase !== 'play';
+    const refill = ev.find((e) => e.t === 'refill') as Of<'refill'>;
+    this.rolling = last;
+    this.rate = 1;
+    this.bank = r.bank;
+    const extra = r.petals.map((p, n) => ({ n, up: p - this.petals[n]!, to: p })).filter((u) => u.up > 0);
+    if (extra.length) {
+      this.feed(extra, 0, 0, S.gifts);
+      if (r.watered < 0 && !quick && lv(S.gifts, 'p0')) this.work('p0');
+    }
+    this.petals = [...r.petals];
+    ui.setTotals({ bank: this.bank, sum: bloomOf(this.petals) });
+    if (r.mult > 1 && r.pops) {
+      ui.shout(`てん ${r.mult}ばい！`, { size: 40, tone: 'gold', life: 0.8, wait: true });
+      port.sfx('step', { step: 4 });
+      for (const id of ['t3', 't5', 'p3']) if (lv(S.gifts, id) && (id !== 't3' || isl.thrown === 1)) this.work(id);
+    }
+    if (!r.pops) {
+      port.sfx('miss');
+      if (r.watered >= 0) ui.shout('はなに おみず！', { size: 28, tone: 'pink', life: 0.7 });
+    }
+    const board = refill.board;
+    let n = 0;
+    for (let i = 0; i < N; i++) {
+      const v = board[i]!;
+      if (v < 0) {
+        view.board[i] = null;
+        continue;
+      }
+      const e = view.board[i];
+      if (!e || refill.cells.includes(i)) view.put(i, v, 0.02 + n++ * 0.018);
+      else if (e.act?.type === 'roll' ? e.act.to !== v : e.v !== v) view.roll(i, v, e.x - 1, e.z, 0);
+    }
+    if (ev.some((e) => e.t === 'bonus')) {
+      ui.shout('もう いっとう！', { size: 36, tone: 'gold', life: 0.9, wait: true });
+      this.work('p2');
+    }
+    if (last) {
+      view.handAge[slot] = -9;
+      return;
+    }
+    view.hand = [...S.hand];
+    view.handAge[slot] = 0;
+    port.sfx('refill', { gain: 0.5 });
+    ui.setLeft(isl.throwsLeft, S.hearts, false);
+    port.heat(isl.throwsLeft === 1 ? 1 : 0);
+    this.stamp++;
+    this.showLit();
+  }
+
+  /** Finish the running chain at once (the next throw is already flying). */
+  private settle(): void {
+    const f = this.finish;
+    if (!f) return;
+    this.finish = null;
+    this.view.stopTimers();
+    for (const [n, p] of this.petals.entries()) this.view.flowers[n]!.petals = p;
+    f(true);
+    this.view.stopTimers();
+    this.takeFlowers(this.S.isl);
+    for (const e of this.view.board) if (e?.act?.type === 'drop') e.act.t = Math.max(e.act.t, -0.02);
+    this.ui.clearWords();
+  }
+
+  // ---------------------------------------------------------------- the bloom
+
+  /** てん × はな, flower by flower, with rising notes: the drum roll of every island. */
+  private playBloom(b: Of<'bloom'>, ev: readonly GameEvent[], island: number): void {
+    const { view, ui, port } = this;
+    this.phase = 'show';
+    this.rate = 1;
+    view.handOn = true;
+    port.heat(1);
+    ui.shout('はな ひらけ！', { size: 38, tone: 'pink', life: 0.9 });
+    port.sfx('bloom');
+    ui.setBig(0, `てん ${full(b.bank)} × <em>✿</em>0`, true);
+    let d = 0.35, sum = 0, step = 0, passed = false;
+    b.petals.forEach((count, n) => {
+      const ticks = Math.min(count, 6), each = Math.min(0.075, 0.36 / ticks);
+      const base = sum;
+      view.later(d, () => {
+        const f = view.flowers[n];
+        if (f) f.joy = 1.6;
+        view.petalsUp(n, Math.min(10, count));
+      });
+      for (let t = 1; t <= ticks; t++) {
+        const at = base + Math.round((count * t) / ticks), s = step++;
+        view.later(d + 0.12 + t * each, () => {
+          ui.setBig(b.bank * at, `てん ${full(b.bank)} × <em>✿</em>${at}`);
+          port.sfx('step', { step: Math.min(14, s) });
+          if (!passed && b.bank * at >= b.goal && b.win) {
+            passed = true;
+            port.sfx('goal');
+            ui.flashNow(0.22);
+            view.kick(0.4, 0.02);
+          }
+        });
+      }
+      sum += count;
+      d += 0.16 + ticks * each;
+    });
+    d += 0.18;
+    if (!b.win) {
+      view.later(d + 0.25, () => this.playMiss(b, ev, island));
+      return;
+    }
+    view.later(d, () => {
+      ui.shout('しま クリア！', { size: 46, tone: 'hot', life: 1.5 });
+      port.sfx('clear');
+      ui.flashNow(0.3);
+      view.rays = 1;
+      view.kick(0.8, 0.04);
+      view.feel(JOY, 4);
+      view.parts.rain(110, 3.4, 8, 4);
+      for (const [n, f] of view.flowers.entries()) view.later(n * 0.08, () => void (f.joy = 1.4));
+    });
+    // every die that was not needed goes up as a firework, and the points grow with each
+    d += 0.42;
+    const gap = Math.min(0.2, 0.7 / Math.max(1, b.spare));
+    for (let k = 1; k <= b.spare; k++) {
+      view.later(d + (k - 1) * gap, () => {
+        const slot = (k - 1) % 3, v = view.hand[slot]! >= 0 ? view.hand[slot]! : (k * 2) % 6;
+        view.firework(slot, v, (k % 2 ? -1 : 1) * (0.5 + (k % 3) * 0.7), -1.5 + (k % 4) * 0.6);
+        view.handAge[slot] = 0;
+        ui.setLeft(b.spare - k, this.S.hearts, false);
+      });
+      view.later(d + (k - 1) * gap + 0.34, () => {
+        port.sfx('firework', { step: k });
+        ui.setBig(b.reached * (1 + k), `のこり ${b.spare}とうで ×${1 + k}`);
+        ui.shout(`×${1 + k}`, { size: 44 + k * 7, tone: 'hot', life: 0.7, tilt: 6 });
+      });
+    }
+    d += b.spare ? b.spare * gap + 0.5 : 0.35;
+    view.later(Math.max(d - 0.5, 0.1), () => view.prepare(this.S.island >= CFG.islands ? KING_THEME : this.S.island));
+    view.later(d + 0.3, () => this.showOffer(false));
+  }
+
+  private playMiss(b: Of<'bloom'>, ev: readonly GameEvent[], island: number): void {
+    const { view, ui, port } = this;
+    view.feel(SAD, 60);
+    view.lift = Math.min(70, view.layout.H * 0.1);
+    view.rays = 0;
+    port.heat(0);
+    port.sfx('fail');
+    const lack = Math.max(1, b.goal - b.total), share = b.total / b.goal;
+    if (ev.some((e) => e.t === 'retry')) {
+      this.phase = 'miss';
+      view.handOn = false;
+      ui.showMiss(lack, share);
+      this.onAgain = () => {
+        ui.closeSheet();
+        this.enterIsland(true);
+      };
+    } else view.later(0.35, () => this.showEnd(island + 1, lack, share));
+  }
+
+  // ---------------------------------------------------------------- gifts
+
+  private showOffer(now: boolean): void {
+    const { view, ui, S } = this;
+    this.phase = 'gift';
+    this.rate = 1;
+    if (now) {
+      view.setTheme(Math.max(0, S.island - 1), true);
+      this.takeFlowers(S.isl);
+      ui.setIsland({ goal: S.isl.goal, star: S.isl.star, king: false });
+      ui.setShelf(this.team, S.island);
+      ui.setTotals({ bank: S.isl.bank, sum: bloomOf(S.isl.petals) }, true);
+    }
+    view.handOn = false;
+    view.lift = Math.min(90, view.layout.H * 0.12);
+    view.rays = 0.35;
+    this.port.heat(0);
+    this.port.sfx('offer');
+    const toKing = S.island >= CFG.islands;
+    ui.showGifts(S.offer, S.offer.map((id) => partnerOf(id, S.order)), {
+      head: 'おくりものを ひとつ！',
+      next: toKing ? 'つぎは おうさま じま！' : `つぎの めあて ${short(CFG.goals[S.island] ?? 0)}`,
+    });
+    view.prepare(toKing ? KING_THEME : S.island);
+  }
+  private takeGift(i: number): boolean {
+    const { S, view, ui } = this;
+    if (this.phase !== 'gift' || S.phase !== 'gift') return false;
+    const id = S.offer[i];
+    const cmd: Command = { type: 'gift', i };
+    if (!id || !this.run.cmd(cmd)) return false;
+    this.cmds.push(cmd);
+    this.hooks.save({ seed: this.seed, cmds: this.cmds });
+    this.hooks.gift(id);
+    this.port.sfx('gift');
+    this.phase = 'show';
+    this.team = [...S.order];
+    view.later(0.32, () => {
+      ui.hideGifts();
+      ui.setShelf(this.team, S.island);
+      this.work(id);
+      for (let c = 0; c < N; c++) view.launch(c, 0.3);
+      ui.hidePetals();
+    });
+    view.later(0.5, () => {
+      this.port.sfx('travel');
+      this.enterIsland(false);
+    });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- the King
+
+  private playKing(v: number, cell: number, ev: readonly GameEvent[]): void {
+    const { view, ui, port, S } = this, L = view.layout;
+    view.handOn = false;
+    view.rays = 1;
+    port.heat(1);
+    const t = ev.find((e) => e.t === 'throw') as Of<'throw'>, k = ev.find((e) => e.t === 'king') as Of<'king'>;
+    const waves = ev.filter((e): e is Of<'wave'> => e.t === 'wave');
+    ui.shout('いっけえー！', { size: 38, tone: 'white', life: 0.8 });
+    ui.setBig(S.banks, 'みんなの てん', true);
+    view.throwKing(v, cell, () => {
+      const c = { x: clamp(L.cells[cell]!.x, -1.3, 1.3), z: L.cells[cell]!.z };
+      view.setLight(KING_THEME);
+      view.launch(cell, 1);
+      view.standKing(v, cell);
+      view.thump(c.x, c.z, 3.2);
+      ui.flashNow(0.3);
+      view.kick(1.4, 0.07);
+      port.hitStop(90);
+      port.sfx('slam');
+      for (let i = 0; i < 4; i++) view.rings.wave(c.x, c.z, 3.6 + i * 1.1, i % 2 ? '#fff36b' : '#ffffff', 0.7, i * 0.08);
+      view.parts.burst('puff', c.x, 0.2, c.z, { n: 34, speed: 6, up: 2, size: 0.9, life: 0.6, gravity: 1, colors: ['#ffffff', '#fff6c8'] });
+      view.parts.burst('confetti', c.x, 1, c.z, { n: 90, speed: 6, up: 10, size: 0.22, life: 1.7 });
+      view.parts.burst('star', c.x, 1.4, c.z, { n: 30, speed: 5, up: 8, size: 0.55, colors: ['#fff36b', '#ffffff'], life: 1 });
+      ui.shout('どっかーん！！', { size: 54, tone: 'hot', life: 0.85 });
+      for (const i of KING_AREA[cell]!) {
+        const e = view.board[i];
+        if (e) view.roll(i, v, c.x, c.z, Math.hypot(e.x - c.x, e.z - c.z) * 0.11);
+      }
+      this.bank = 0;
+      let d = 0.72;
+      const board = t.after.slice();
+      for (const w of waves) {
+        view.later(d, () => {
+          this.kingWave(w, S.gifts, { thrownCell: cell, board, petals: this.petals, buds: S.isl.buds }, S.banks);
+          view.thumpKing();
+        });
+        d += Math.max(0.44, 0.7 - w.k * 0.05);
+      }
+      view.later(d + 0.2, () => this.finale(v, k));
+    });
+  }
+  private kingWave(w: Wave, gifts: Gifts, o: { thrownCell: number; board: readonly number[]; petals: readonly number[]; buds: readonly number[] }, banks: number): void {
+    const { view, ui, port } = this;
+    for (const p of w.popped) view.swell(p.i);
+    view.later(0.17, () => {
+      for (const p of w.popped) {
+        this.burst(p.i, p.v, 2);
+        view.mini(p.v, view.layout.cells[p.i]!.x, view.layout.cells[p.i]!.z, 1, 1.3);
+      }
+      port.sfx('pop', { step: Math.min(14, w.k + 1) });
+      port.sfx('boom', { gain: 0.8 });
+      view.kick(0.5, 0.03);
+      this.bank += w.chips;
+      ui.setBig(banks + this.bank, 'みんなの てん');
+      ui.shout(w.k > 1 ? `${w.k} れんさ！` : 'ころりーん！', { size: 40 + w.k * 4, tone: 'gold', life: 0.65 });
+      this.feed(w.petalUp, 0, 0, gifts);
+      workingIn(w, gifts, o).forEach((id, i) => view.later(i * 0.07, () => this.work(id)));
+      const c = view.king!;
+      w.bumped.forEach((b, i) => view.roll(b.i, b.to, c.x, c.z, 0.02 + (i % 7) * 0.012));
+    });
+  }
+  /** Everything the run built, one factor after the other, with the real numbers of the core. */
+  private finale(v: number, k: Of<'king'>): void {
+    const { view, ui, port } = this, y = this.ui.safe + 190;
+    ui.setBig(k.base, 'みんなの てん');
+    view.rays = 1;
+    const beat = (at: number, n: number, line: string, word: string, size: number, step: number): void => {
+      view.later(at, () => {
+        ui.setBig(n, line);
+        ui.shout(word, { y, size, tone: 'hot', life: 0.9, tilt: -6 });
+        port.sfx('step', { step });
+        port.sfx('boom');
+        view.thumpKing();
+        view.kick(0.7, 0.04);
+        ui.flashNow(0.2);
+      });
+    };
+    for (const [n, f] of view.flowers.entries()) view.later(0.1 + n * 0.1, () => {
+      f.joy = 1.6;
+      view.petalsUp(n, 8);
+    });
+    beat(0.35, k.base * k.bloom, 'いちばんの はなを かけて', `はな ×${k.bloom}`, 58, 8);
+    let n = 0;
+    view.later(0.9, () => {
+      // the whole sky fills the island with one kind
+      for (let i = 0; i < N; i++) {
+        const c = view.layout.cells[i]!, king = view.king!;
+        if (this.S.isl.board[i] === FLOWER || Math.hypot(c.x - king.x, (c.z - king.z) * 0.8) < 1.3) continue;
+        const e = view.board[i];
+        if (e) view.roll(i, v, king.x, king.z, 0.02 * (n % 10));
+        else view.put(i, v, n++ * 0.018, 7);
+      }
+      port.sfx('refill');
+      ui.shout('みんな あつまれー！', { size: 32, tone: 'white', life: 0.9 });
+    });
+    beat(1.75, k.total, 'おうかんを かけて', `おうかん ×${k.mult}`, 58, 12);
+    view.later(2.3, () => {
+      for (let i = 0; i < N; i++) {
+        const e = view.board[i];
+        if (!e) continue;
+        this.burst(i, e.v, 1);
+        view.mini(-1, e.x, e.z, 4, 1.3, true);
+      }
+      ui.flashNow(0.4);
+      view.kick(1.3, 0.08);
+      view.thump(view.king!.x, view.king!.z, 3.5);
+      view.parts.rain(220, 3.8, 10, 5);
+      port.sfx('slam');
+      port.sfx('finale');
+      ui.shout('だい ばくはつ！', { size: 50, tone: 'hot', life: 1.6 });
+      for (let i = 0; i < 8; i++) {
+        const x = Math.sin(i * 2.4) * 2.5, z = Math.cos(i * 1.7) * 2.6;
+        view.later(0.1 + i * 0.2, () => {
+          view.parts.burst('star', x, 2.5, z, { n: 22, speed: 5, up: 4, size: 0.45, life: 1, gravity: 4 });
+          view.parts.burst('spark', x, 2.5, z, { n: 12, speed: 4, up: 3, size: 0.7, life: 0.7, gravity: 3, colors: ['#ffffff', '#fff36b'] });
+          port.sfx('firework', { step: i, gain: 0.7 });
+        });
+      }
+    });
+    view.later(4.2, () => this.showEnd(CFG.islands, 0, 1));
+  }
+
+  // ---------------------------------------------------------------- the end
+
+  private showEnd(island: number, lack: number, share: number): void {
+    const { view, ui, S, port } = this, o = this.results!;
+    this.phase = 'over';
+    this.rate = 1;
+    this.rolling = false;
+    view.handOn = false;
+    view.lift = Math.min(o.win ? 120 : 90, view.layout.H * 0.15);
+    const best = this.hooks.finished(S.score, o.win, S.cleared), isBest = S.score > best;
+    this.hooks.save(null);
+    ui.showHud(false);
+    ui.clearWords();
+    ui.showResult({ win: o.win, score: S.score, best: Math.max(best, S.score), isBest: isBest && S.score > 0, team: this.team, island, short: lack, share });
+    port.sfx(o.win || isBest ? 'result' : 'offer');
+    this.onAgain = () => this.start(this.hooks.newSeed());
+  }
+
+  // ---------------------------------------------------------------- every frame
+
+  /** The preview is the core's own simulation, so what it shows is what will happen. */
+  private preview(): void {
+    const { view, ui, S, aim } = this;
+    const key = aim ? `${aim.slot}/${aim.cell}/${this.rolling}/${this.stamp}` : '';
+    if (key === this.aimKey) return;
+    this.aimKey = key;
+    if (!aim) {
+      view.aim = null;
+      ui.setGuess(null);
+      return;
+    }
+    const isl = S.isl, king = isl.king, v = king ? S.kingV! : S.hand[aim.slot]!;
+    if (this.rolling) {
+      view.aim = { cell: aim.cell, v, king, known: false, pops: new Set(), next: [], petals: [] };
+      ui.setGuess(null);
+      return;
+    }
+    const r = simulate(isl, aim.cell, v, king, { gifts: S.gifts, first: isl.thrown === 0 });
+    const pops = new Set(r.waves[0]?.popped.map((p) => p.i) ?? []);
+    view.aim = { cell: aim.cell, v, king, known: true, pops, next: r.bumped, petals: r.petals };
+    if (!king) ui.setGuess({ bank: isl.bank + r.chips, sum: bloomOf(r.petals) });
+    this.port.sfx(pops.size ? 'aimhit' : 'aim', { step: Math.min(12, pops.size) });
+  }
+
+  advance(dt: number): void {
+    const scaled = dt * this.rate, { view, ui } = this;
+    this.preview();
+    view.advance(scaled);
+    ui.update(dt * Math.min(2.5, this.rate));
+    const shown = this.phase === 'play' || (this.phase === 'show' && !ui.giftsOpen);
+    for (const [n, f] of view.flowers.entries()) {
+      const p = view.flowerAt(n), up = view.aim?.known ? Math.max(0, (view.aim.petals[n] ?? 0) - f.petals) : 0;
+      ui.setPetal(n, p.x, p.y, f.petals, { up, open: f.open, show: shown && !this.S.isl.king });
+    }
+    ui.hidePetals(view.flowers.length);
+  }
+
+  /** The very next picture is due (a held-back `finish` counts as unfinished business). */
+  get busy(): boolean {
+    return this.rolling || this.phase === 'show';
+  }
+  snapshot(): Record<string, unknown> {
+    const S = this.S, isl = S.isl;
+    return {
+      phase: this.phase, corePhase: S.phase, rolling: this.rolling, ready: this.ready, rate: this.rate, seed: this.seed, island: S.island, hearts: S.hearts,
+      board: isl.board.slice(), hand: S.hand.slice(), kingV: S.kingV ?? null, petals: isl.petals.slice(), buds: isl.buds.slice(), star: isl.star, bank: isl.bank, goal: isl.goal,
+      reached: isl.bank * bloomOf(isl.petals), throwsLeft: isl.throwsLeft, offer: S.offer.slice(), gifts: { ...S.gifts }, order: S.order.slice(), score: S.score, over: S.over, win: S.win,
+      aim: this.aim, lit: this.view.lit.slice(), shown: this.view.board.map((e, i) => (e ? (e.act?.type === 'roll' ? e.act.to : e.v) : isl.board[i] === FLOWER ? FLOWER : EMPTY)), cmds: this.cmds.length,
+    };
+  }
+}

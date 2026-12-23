@@ -8,7 +8,7 @@ const SIM_FORBIDDEN: [RegExp, string][] = [
   [/\bMath\.random\b/, 'Math.random (use sim/rng)'],
   [/\bDate\b/, 'Date'],
   [/\bperformance\b/, 'performance'],
-  [/\b(window|document|navigator|localStorage|globalThis|self|fetch|requestAnimationFrame)\b/, 'DOM / browser globals'],
+  [/\b(window|document|navigator|localStorage|globalThis|self(?!')|fetch|requestAnimationFrame)\b/, 'DOM / browser globals'],
   [/\b(setTimeout|setInterval|queueMicrotask)\b/, 'timers'],
   [/\bfrom\s+['"](?!\.\/)/, 'an import from outside src/sim'],
   [/\bfrom\s+['"]\.\/(?![^'"]*\.(ts|json)['"])/, 'an import without .ts (Node runs these files)'],

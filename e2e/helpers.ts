@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import type {} from '../src/shell/debug'; // window.__dbg typing
 
-export const START = 'タップで スタート';
+export const START = 'タップで はじめる';
 
 /** Collects console errors, page errors and requests to other hosts from now on. */
 export function watchProblems(page: Page): () => string[] {

@@ -1,4 +1,4 @@
-/** The phone shell. `src/demo/main.ts` uses every part and is the reference for the wiring. */
+/** The phone shell. `src/game/main.ts` uses every part. */
 export * from './config';
 export * from './viewport';
 export * from './startGate';
