@@ -103,11 +103,14 @@ describe('teams', () => {
     for (let s = 0; s < F; s++) expect(GIFTS.filter((g) => teamIdOf(g.id) === s).length).toBeGreaterThanOrEqual(3);
   });
 
-  it('multiplies by two for every further card of the largest team', () => {
+  it('doubles once for every animal with two cards or more', () => {
     expect(teamOf({})).toEqual({ team: -1, size: 0 });
     expect(teamMult({})).toBe(1);
     expect(teamMult({ t1: 1 })).toBe(1);
-    expect(teamMult({ t1: 2, p1: 1, t5: 1 })).toBe(CFG.team ** 2);
+    expect(teamMult({ t1: 1, t5: 1 })).toBe(1);
+    expect(teamMult({ t1: 1, p1: 1 })).toBe(2);
+    expect(teamMult({ t1: 2, p1: 1, t5: 1 })).toBe(2); // a third card of an animal adds nothing
+    expect(teamMult({ t1: 1, p1: 1, t5: 1, p5: 1, f0: 1 })).toBe(4);
     expect(teamOf({ t1: 2, p1: 1, t5: 1 })).toEqual({ team: 1, size: 3 });
   });
 

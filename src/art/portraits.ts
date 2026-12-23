@@ -14,17 +14,52 @@ const MOODS = 4;
 export const EXTRA = { flower1: 0, flower3: 1, flower5: 2, flower9: 3, crown: 4, flower20: 5 } as const;
 export type ExtraName = keyof typeof EXTRA;
 
+/**
+ * What the moving pictures are drawn from: 1 = one bitmap, 2 = thirty small canvases, 0 = the big
+ * canvas itself. That one lives in CPU memory (see repaint.ts): drawing from it many times a frame
+ * into canvases on the GPU is slow on iPhones.
+ */
+export type FilmSource = 0 | 1 | 2;
+
 export class Portraits {
   readonly canvas: HTMLCanvasElement;
+  private readonly film: FilmSource;
+  private readonly data: ImageData;
+  private bitmap: ImageBitmap | null = null;
+  private tiles: HTMLCanvasElement[] = [];
 
   /** Side of one picture in the sheet, in px. */
   private readonly S: number;
 
-  constructor(renderer: THREE.WebGLRenderer, repaints: Repaints, S = 176) {
+  constructor(renderer: THREE.WebGLRenderer, repaints: Repaints, S = 176, film: FilmSource = 0) {
     this.S = S;
+    this.film = film;
     const W = S * SPECIES.length, H = S * (MOODS + 1);
-    const pixels = shoot(renderer, W, H);
-    this.canvas = repaints.paintedCanvas(`portraits${S}`, W, H, (c) => c.putImageData(new ImageData(pixels, W, H), 0, 0), [S / 2, Math.round(S * 0.62)], () => undefined);
+    const data = (this.data = new ImageData(shoot(renderer, W, H), W, H));
+    this.canvas = repaints.paintedCanvas(`portraits${S}`, W, H, (c) => c.putImageData(data, 0, 0), [S / 2, Math.round(S * 0.62)], () => this.copy());
+    this.copy();
+  }
+  /** Which source is in use right now (the bitmap needs a moment), for the debug state. */
+  get source(): string {
+    return this.bitmap ? 'bitmap' : this.tiles.length ? 'tiles' : 'canvas';
+  }
+  /** Fast copies of the sheet; the canvas serves until they are there. */
+  private copy(): void {
+    const { S, data } = this;
+    if (this.film === 1 && typeof createImageBitmap === 'function') {
+      createImageBitmap(data).then((b) => {
+        this.bitmap?.close();
+        this.bitmap = b;
+      }, () => undefined);
+    } else if (this.film === 2) {
+      this.tiles = Array.from({ length: SPECIES.length * (MOODS + 1) }, (_, i) => {
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = S;
+        const x = (i % SPECIES.length) * S, y = Math.floor(i / SPECIES.length) * S;
+        cv.getContext('2d')!.putImageData(data, -x, -y, x, y, S, S);
+        return cv;
+      });
+    }
   }
   /** Draw a creature with its middle at (x, y); `size` is the height of the whole picture. */
   head(c: CanvasRenderingContext2D, v: number, mood: number, x: number, y: number, size: number, rot = 0, sx = 1, sy = 1): void {
@@ -39,7 +74,9 @@ export class Portraits {
     c.translate(x, y);
     if (rot) c.rotate(rot);
     c.scale(sx, sy);
-    c.drawImage(this.canvas, col * S, row * S, S, S, -size / 2, -size / 2, size, size);
+    const tile = this.tiles[row * SPECIES.length + col];
+    if (tile) c.drawImage(tile, -size / 2, -size / 2, size, size);
+    else c.drawImage(this.bitmap ?? this.canvas, col * S, row * S, S, S, -size / 2, -size / 2, size, size);
     c.restore();
   }
 }

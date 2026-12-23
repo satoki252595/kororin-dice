@@ -50,6 +50,12 @@ export const SPECIES = ['ぴよ', 'うさ', 'にゃん', 'ぶう', 'ぱお', '�
 /** Left, right, bottom, and the extra one at the top. */
 export const BUD_CELLS = [nearestCell(52, TOP + 94), nearestCell(322, TOP + 94), nearestCell(187, TOP + 282), nearestCell(187, TOP)];
 
+/**
+ * Which rules these are. Raise it with every change in src/sim that changes a run: a saved run is
+ * its seed and its commands, and played by other rules it would be another run.
+ */
+export const RULES = 2;
+
 // ---------------------------------------------------------------- the numbers
 
 /** Exactly the brief. */
@@ -63,7 +69,7 @@ export const DESIGN: Config = {
 /** The game. What differs from the brief, and why, is in the report of the round. */
 export const CFG: Config = {
   ...DESIGN, kingForAll: true, mixOffer: true,
-  goals: [20000, 40000, 200000, 1200000, 9000000],
+  goals: [20000, 40000, 250000, 750000, 3600000], pairs: true,
   team: 2, pw: 4, near: 5, smallCap: 9, crown: 0.06, cats: 4, catDice: 3, more: 2, first: 12,
 };
 
@@ -111,7 +117,18 @@ export function teamOf(gifts: Gifts): { team: number; size: number } {
   const size = Math.max(...n);
   return { team: size ? n.indexOf(size) : -1, size };
 }
-export const teamMult = (gifts: Gifts, cfg: Config = CFG): number => (cfg.team === 1 ? 1 : cfg.team ** Math.max(0, teamOf(gifts).size - 1));
+/** Cards per animal. */
+export function teamCounts(gifts: Gifts): number[] {
+  const n = new Array<number>(F).fill(0);
+  for (const id in gifts) n[teamIdOf(id)]! += gifts[id]!;
+  return n;
+}
+/** `pairs`: every animal with two or more cards doubles once; a third card of it adds nothing. */
+export const teamMult = (gifts: Gifts, cfg: Config = CFG): number => {
+  if (cfg.team === 1) return 1;
+  if (cfg.pairs) return cfg.team ** teamCounts(gifts).filter((k) => k >= 2).length;
+  return cfg.team ** Math.max(0, teamOf(gifts).size - 1);
+};
 
 export const lv = (gifts: Gifts, id: string): number => gifts[id] ?? 0;
 export const capOf = (gifts: Gifts, cfg: Config = CFG): number => cfg.cap + cfg.bigCap * lv(gifts, 'f3');

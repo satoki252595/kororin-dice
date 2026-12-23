@@ -4,23 +4,25 @@ import { open, START, startGame, watchProblems } from './helpers';
 
 interface State {
   phase: string; corePhase: string; ready: boolean; rolling: boolean; island: number; hearts: number; seed: number; board: number[]; hand: number[]; petals: number[]; bank: number; reached: number; goal: number;
-  lit: number[]; shown: number[]; order: string[]; offer: string[]; score: number; over: boolean; win: boolean; best: number; cmds: number; aim: { slot: number; cell: number } | null; throwsLeft: number;
+  lit: number[]; strong: number[]; shown: number[]; order: string[]; offer: string[]; score: number; over: boolean; win: boolean; best: number; cmds: number; aim: { slot: number; cell: number } | null; throwsLeft: number;
   ui: { shown: number; real: number; guess: number | null; word: string | null };
 }
 type Point = { x: number; y: number };
-type Dbg = { state(): State; act(c: unknown): boolean; step(n: number): void; freeze(b: boolean): void; start(s: number, n: number): void; speed(n: number): void; cellAt(i: number): Point; handAt(s: number): Point; advise(name: string): { type: string; slot: number; cell: number; i: number } | null; grant(ids: string[]): void };
+type Dbg = { state(): State; act(c: unknown): boolean; step(n: number): void; freeze(b: boolean): void; start(s: number, n: number): void; speed(n: number): void; cellAt(i: number): Point; handAt(s: number): Point; advise(name: string): { type: string; slot: number; cell: number; i: number } | null; grant(ids: string[]): void; jump(n: number): void; lesson(s: number): void };
 const run = <T, A>(page: Page, f: (d: Dbg, a: A) => T, a: A): Promise<T> => page.evaluate(({ src, a: arg }) => (0, eval)(`(${src})`)(window.__dbg, arg) as T, { src: f.toString(), a }) as Promise<T>;
 const state = (page: Page): Promise<State> => run(page, (d) => d.state(), 0);
 
-/** Flick a die from the tray with the thumb: the die runs 2.6 times as far as the finger. */
+/** A screen that has just opened takes no press for 0.6 s. */
+const ARMED = 700;
+const frames = (page: Page): Promise<unknown> => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+/** Drag a die from the tray to a cell: it floats 56 px above the finger. */
 async function flick(page: Page, slot: number, cell: number): Promise<State> {
   const [h, c] = await run(page, (d, [s, i]) => [d.handAt(s!), d.cellAt(i!)] as const, [slot, cell]);
   await page.mouse.move(h.x, h.y);
   await page.mouse.down();
-  await page.mouse.move(h.x + (c.x - h.x) / 5.2, h.y + (c.y - h.y) / 5.2, { steps: 3 });
-  await page.mouse.move(h.x + (c.x - h.x) / 2.6, h.y + (c.y - h.y) / 2.6, { steps: 3 });
-  // the preview is drawn with the next frame
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.mouse.move(c.x, Math.min(c.y + 56, h.y - 20), { steps: 5 });
+  await frames(page); // the preview is drawn with the next frame
   const aimed = await state(page);
   await page.mouse.up();
   return aimed;
@@ -79,8 +81,11 @@ test('a whole run with real pointer input, from the title to the King and into t
   let gifts = 0, throws = 0, king = false;
   const end = Date.now() + 130_000;
   for (let s = await state(page); s.phase !== 'over' && Date.now() < end; s = await state(page)) {
-    if (s.phase === 'miss') await page.getByRole('button', { name: 'もういちど' }).tap();
-    else if (s.phase === 'gift') {
+    if (s.phase === 'miss') {
+      await page.waitForTimeout(ARMED);
+      await page.getByRole('button', { name: 'もういちど' }).tap();
+    } else if (s.phase === 'gift') {
+      await page.waitForTimeout(ARMED);
       const c = (await run(page, (d) => d.advise('human:match'), 0))!;
       await page.locator('.k-card').nth(c.i).tap();
       gifts++;
@@ -101,6 +106,7 @@ test('a whole run with real pointer input, from the title to the King and into t
   expect(s.best).toBe(s.score);
   // one tap, and the next run is ready to be played within a second and a half
   await run(page, (d) => d.speed(1), 0);
+  await page.waitForTimeout(ARMED);
   const t0 = Date.now();
   await page.getByRole('button', { name: 'もういちど' }).tap();
   await expect.poll(async () => { const n = await state(page); return n.ready && n.cmds === 0; }, { intervals: [20] }).toBe(true);
@@ -124,7 +130,10 @@ test('a lost island can be replayed once; then the King comes anyway and the res
   }, 0);
   await run(page, (d) => d.start(4, 1), 0);
   expect(await lose()).toBe('miss');
-  await expect(page.getByText('めあてまで あと')).toBeVisible();
+  await expect(page.getByText('まで あと')).toBeVisible();
+  await page.getByRole('button', { name: 'もういちど' }).tap(); // still hurrying: it does not count
+  expect((await state(page)).phase).toBe('miss');
+  await page.waitForTimeout(ARMED);
   await page.getByRole('button', { name: 'もういちど' }).tap();
   expect(await state(page)).toMatchObject({ phase: 'play', island: 0, hearts: 0, bank: 0 });
   expect(await lose()).toBe('play');
@@ -136,6 +145,8 @@ test('a lost island can be replayed once; then the King comes anyway and the res
   expect(s).toMatchObject({ phase: 'over', win: false });
   expect(s.score).toBeGreaterThan(0);
   await expect(page.getByText('しま 1 の めあてまで あと')).toBeVisible();
+  await page.getByRole('button', { name: 'もういちど' }).tap();
+  expect((await state(page)).phase).toBe('over');
 });
 
 test('an interrupted run goes on where it was; はじめから starts afresh', async ({ page }) => {
@@ -157,6 +168,172 @@ test('an interrupted run goes on where it was; はじめから starts afresh', a
   expect((await state(page)).cmds).toBe(0);
   await page.reload();
   await expect(page.getByText(START)).toBeVisible();
+});
+
+test('taps that hurry a bloom choose no gift; a tap after a look does', async ({ page }) => {
+  await open(page);
+  await startGame(page);
+  await run(page, (d) => { d.start(5, 1); d.grant(['pw1', 'p1', 'f5', 'mo1']); }, 0);
+  await expect.poll(async () => (await state(page)).ready).toBe(true);
+  await run(page, (d) => d.act(d.advise('plan:match')), 0);
+  const vp = page.viewportSize()!, at = { x: vp.width * 0.7, y: vp.height * 0.6 };
+  await expect.poll(async () => (await state(page)).phase, { intervals: [30] }).toBe('show');
+  for (let i = 0; i < 60 && (await state(page)).phase === 'show'; i++) {
+    await page.touchscreen.tap(at.x, at.y);
+    await page.waitForTimeout(100);
+  }
+  for (let i = 0; i < 3; i++) await page.touchscreen.tap(at.x, at.y);
+  const s = await state(page);
+  expect(s).toMatchObject({ phase: 'gift', cmds: 1 });
+  await page.waitForTimeout(ARMED);
+  await page.touchscreen.tap(at.x, at.y);
+  expect((await state(page)).cmds).toBe(2);
+});
+
+test('the big number never falls while it is explained, and the finale takes its time and ends on the number of the card', async ({ page }) => {
+  await open(page);
+  await startGame(page);
+  const r = await run(page, (d) => {
+    d.freeze(true);
+    d.start(5, 1);
+    d.grant(['pw1', 'p1', 'f5', 'mo1']);
+    d.step(100);
+    const watch = (until: string): { ticks: number; falls: number; last: number; score: number } => {
+      let ticks = 0, falls = 0, last = 0;
+      for (; ticks < 1500 && d.state().phase !== until; ticks++) {
+        const n = d.state().ui.shown;
+        if (n < last) falls++;
+        last = n;
+        d.act({ type: 'hurry' });
+        d.step(1);
+      }
+      return { ticks, falls, last, score: d.state().score };
+    };
+    d.act(d.advise('plan:match'));
+    const bloom = watch('gift');
+    d.jump(6);
+    d.step(120);
+    d.act({ type: 'throw', slot: 1, cell: 19 });
+    return { bloom, king: watch('over') };
+  }, 0);
+  expect(r.bloom.falls).toBe(0);
+  expect(r.bloom.last).toBeGreaterThan(20000);
+  expect(r.king.falls).toBe(0);
+  expect(r.king.last).toBe(r.king.score);
+  expect(r.king.ticks / 60).toBeGreaterThanOrEqual(6);
+});
+
+test('closing the page in the middle of the finale keeps the score', async ({ page }) => {
+  await open(page);
+  await startGame(page);
+  const score = await run(page, (d) => {
+    d.freeze(true);
+    d.jump(6);
+    d.step(120);
+    d.act({ type: 'throw', slot: 1, cell: 19 });
+    d.step(120);
+    return d.state().score;
+  }, 0);
+  expect(score).toBeGreaterThan(0);
+  await page.reload();
+  await page.waitForFunction(() => window.__dbg);
+  await expect(page.getByText(START)).toBeVisible();
+  expect((await state(page)).best).toBe(score);
+  const wins = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.endsWith('save')).map(([, v]) => (JSON.parse(v) as { data: { wins: number } }).data.wins));
+  expect(wins).toEqual([1]);
+});
+
+test('a dragged die is where the finger points', async ({ page }) => {
+  await open(page);
+  await startGame(page);
+  await expect.poll(async () => (await state(page)).ready).toBe(true);
+  await page.waitForTimeout(900);
+  const { h, cells } = await run(page, (d) => ({ h: d.handAt(1), cells: d.state().board.map((v, i) => ({ i, v, ...d.cellAt(i) })).filter((c) => c.v >= 0) }), 0);
+  await page.mouse.move(h.x, h.y);
+  await page.mouse.down();
+  for (const c of cells) {
+    // not exactly on it, and as low as a finger from the middle of the tray can go
+    const x = c.x + ((c.i % 5) - 2) * 6, y = Math.min(c.y + 56 + ((c.i % 3) - 1) * 8, h.y - 20);
+    await page.mouse.move(x, y);
+    await frames(page);
+    const a = (await state(page)).aim!.cell, p = cells.find((k) => k.i === a)!;
+    expect(Math.hypot(p.x - x, p.y - (y - 56)), `cell ${c.i}`).toBeLessThanOrEqual(45);
+    if (c.i > 32) expect(a, 'last row').toBe(c.i);
+  }
+  await page.mouse.move(h.x, h.y);
+  await page.mouse.up();
+  expect((await state(page)).cmds).toBe(0);
+});
+
+test('the words on the buttons of the pause screen can be tapped', async ({ page }) => {
+  await open(page);
+  await startGame(page);
+  await page.locator('.gs-hud .gs-btn').nth(1).tap();
+  await expect(page.getByText('あそびかた')).toBeVisible();
+  for (let i = 0; i < 3; i++) {
+    const b = (await page.locator('.k-pause button b').nth(i).boundingBox())!;
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(page.locator('.gs-resume')).toHaveCount(1);
+  }
+  await expect(page.locator('.k-pause button[aria-pressed=false]')).toHaveCount(2);
+  await expect(page.getByText('ほんとうに？')).toBeVisible();
+});
+
+test('the first run explains the one rule; long chains are ringed', async ({ page }) => {
+  await open(page);
+  await startGame(page);
+  await run(page, (d) => { d.freeze(true); d.lesson(5); d.step(110); }, 0);
+  await expect(page.getByText('なげると まわりが 1つ すすむ')).toBeVisible();
+  const s = await state(page);
+  expect(s.strong.length).toBeGreaterThan(0);
+  expect(s.strong.length).toBeLessThan(s.lit.length);
+  const words = await run(page, (d) => {
+    const seen = new Set<string>();
+    d.act(d.advise('plan:match'));
+    for (let i = 0; i < 400; i++) {
+      d.step(1);
+      seen.add(d.state().ui.word ?? '');
+    }
+    return [...seen].join('|');
+  }, 0);
+  expect(words).toMatch(/にん そろった！/);
+  await expect(page.locator('.k-sum .k-order img')).toHaveCount(6);
+});
+
+test('a damaged or outdated run never stops the title', async ({ page }) => {
+  await open(page);
+  const key = await page.evaluate(() => {
+    window.__dbg!.act({});
+    return Object.keys(localStorage).find((k) => k.endsWith('save')) ?? 'kororin-dice:save';
+  });
+  await startGame(page);
+  const real = await page.evaluate(() => Object.keys(localStorage).find((k) => k.endsWith('save'))!);
+  expect(real ?? key).toBeTruthy();
+  for (const bad of [{ seed: 5, cmds: [] }, { rules: 1, seed: 5, cmds: [{ type: 'throw', slot: 1, cell: 3 }] }, { rules: 2, seed: 5, cmds: null }, { rules: 2, seed: 5, cmds: [null, 7] }, 'x']) {
+    // written by a page that does not save on leaving
+    await page.addInitScript(([k, r]) => {
+      if (!sessionStorage.getItem(JSON.stringify(r))) localStorage.setItem(k as string, JSON.stringify({ v: 1, data: { runs: 3, seen: 'oops', run: r } }));
+      sessionStorage.setItem(JSON.stringify(r), '1');
+    }, [real, bad] as const);
+    await page.reload();
+    await page.waitForFunction(() => window.__dbg);
+    await startGame(page);
+    await expect.poll(async () => (await state(page)).ready, JSON.stringify(bad)).toBe(true);
+    expect((await state(page)).cmds).toBe(0);
+    await expect.poll(async () => (await state(page)).ui.word).toBe('あたらしい しまに なったよ');
+  }
+});
+
+test('without WebGL the page says so', async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, t: string, o?: unknown) => unknown;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, t: string, o?: unknown) {
+      return t.startsWith('webgl') ? null : get.call(this, t, o);
+    } as typeof HTMLCanvasElement.prototype.getContext;
+  });
+  await page.goto('./');
+  await expect(page.getByText('この ブラウザでは あそべません')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'もういちど よみこむ' })).toBeVisible();
 });
 
 test('the bloom never takes longer than three seconds, a tap hurries it, and the next throw can be aimed during a chain', async ({ page }) => {

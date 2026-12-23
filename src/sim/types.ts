@@ -57,8 +57,10 @@ export interface Config {
   keep: number;
   /** Each ぱお in the crown makes all later てん grow by this share. */
   crown: number;
-  /** Each further gift of the largest theme of the team multiplies all てん by this; 1 = off. */
+  /** Without `pairs`, each further gift of the largest theme multiplies all てん by this; 1 = off. */
   team: number;
+  /** Every animal with two or more cards doubles all てん once; a third card of it adds nothing. */
+  pairs?: boolean;
   /** The partner card of an offer is one of an owned team, at any of the three places. */
   mixOffer: boolean;
   /** A lost run also ends with the King (with a small circle). */

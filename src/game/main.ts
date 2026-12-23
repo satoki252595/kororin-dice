@@ -1,9 +1,9 @@
 /** Wires the shell, the rules, the stage and the screens together. */
 import manifest from '../audio/manifest.json';
-import { Portraits } from '../art/portraits';
-import { bootGame, GAME, type App, type AudioManifest, type FrameInfo, type Game, type GameRect, type PointerHandlers } from '../shell';
+import { Portraits, type FilmSource } from '../art/portraits';
+import { bootGame, GAME, isDebug, type App, type AudioManifest, type Booted, type FrameInfo, type Game, type GameRect, type PointerHandlers } from '../shell';
 import { botMove } from '../sim/bots';
-import { GIFTS, rng } from '../sim/core';
+import { GIFTS, RULES, rng } from '../sim/core';
 import { Director, type Progress } from './director';
 import { GiftArt } from './giftart';
 import { full, giftText } from './gifts';
@@ -18,6 +18,8 @@ interface SaveData {
   far: number;
   /** Gifts taken at least once. */
   seen: string[];
+  /** What was explained once and need not be again. */
+  told: string[];
   music: boolean;
   effects: boolean;
   /** An unfinished run: its seed and every command; playing them again gives the same state. */
@@ -27,8 +29,28 @@ const MENU = 'menu';
 const tracks = manifest.tracks as Record<string, unknown>;
 const sounds = manifest.sfx as Record<string, unknown>;
 
-/** Finger to die: from the tray the die runs ahead of the thumb, over the garden it floats above. */
-const GAIN = 2.6, ABOVE = 56;
+/** The die floats this far above the finger, px. */
+const ABOVE = 56;
+
+const fresh = (): SaveData => ({ runs: 0, wins: 0, best: 0, far: 0, seen: [], told: [], music: true, effects: true, run: null });
+/** A damaged save must not stop the game: what has the wrong form starts again. True if a run was lost. */
+function repair(d: SaveData): boolean {
+  const all = d as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(fresh())) {
+    const x = all[k];
+    if (k !== 'run' && (typeof x !== typeof v || Array.isArray(x) !== Array.isArray(v) || (typeof x === 'number' && !Number.isFinite(x)))) all[k] = v;
+  }
+  if (!d.run) return false;
+  const r = d.run as Partial<Progress>;
+  if (r.rules === RULES && Number.isFinite(r.seed) && Array.isArray(r.cmds)) return false;
+  d.run = null;
+  return true;
+}
+/** ?dbg=1&film=0|1|2: where the gift cards take their pictures from, to compare on a phone. */
+function filmSource(): FilmSource {
+  const n = isDebug() ? new URLSearchParams(location.search).get('film') : null;
+  return n === '0' ? 0 : n === '2' ? 2 : 1;
+}
 
 class Kororin implements Game {
   private readonly app: App<SaveData>;
@@ -38,6 +60,8 @@ class Kororin implements Game {
   readonly show: Director;
   /** The title offers to go on with the run; its small button starts afresh. */
   fresh = false;
+  /** The saved run was made by older rules: the player is told that there is a new island. */
+  private dropped = false;
   private simT = 0;
   private drawnT = 0;
   private titleT = 0;
@@ -47,8 +71,9 @@ class Kororin implements Game {
 
   constructor(app: App<SaveData>) {
     this.app = app;
+    this.dropped = repair(app.save.data);
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-    this.view = new View(app.viewport.canvas, app.repaints);
+    this.view = new View(app.viewport.canvas, app.repaints, filmSource());
     this.art = new GiftArt(this.view.portraits);
     this.ui = new Ui(app.viewport.root, this.art, {
       pick: (i) => void this.show.act({ type: 'gift', i }),
@@ -67,7 +92,8 @@ class Kororin implements Game {
       this.ui,
       {
         sfx: (name, o = {}) => {
-          if (name in sounds) app.audio.sfx.play(name, o);
+          // higher than this a chain only gets thin
+          if (name in sounds) app.audio.sfx.play(name, o.step === undefined ? o : { ...o, step: Math.min(7, o.step) });
           else missing.add(name);
         },
         track: (id) => {
@@ -99,6 +125,12 @@ class Kororin implements Game {
         },
         gift: (id) => {
           if (!app.save.data.seen.includes(id)) app.save.data.seen.push(id);
+        },
+        knows: (id) => app.save.data.told.includes(id),
+        learn: (id) => {
+          if (app.save.data.told.includes(id)) return;
+          app.save.data.told.push(id);
+          app.save.write();
         },
       },
     );
@@ -141,6 +173,9 @@ class Kororin implements Game {
   iconOf(id: string): string {
     return this.art.icon(id);
   }
+  orderStrip(): string {
+    return this.ui.order();
+  }
   restart(): void {
     this.app.save.data.runs++;
     this.start(this.newSeed(), 1);
@@ -149,7 +184,7 @@ class Kororin implements Game {
   stage = (): number => this.show.S.island + 1;
 
   state(): unknown {
-    return { ...this.show.snapshot(), ui: this.ui.values, draw: this.view.stats, best: this.app.save.data.best };
+    return { ...this.show.snapshot(), ui: this.ui.values, films: this.view.portraits.source, draw: this.view.stats, best: this.app.save.data.best };
   }
   act(cmd: unknown): unknown {
     return this.show.act(cmd);
@@ -176,7 +211,13 @@ class Kororin implements Game {
     offer: (ids: string[]) => this.show.fakeOffer(ids),
     grant: (ids: string[]) => this.show.grant(ids),
     result: (o: Parameters<Ui['showResult']>[0]) => this.ui.showResult(o),
-    miss: (n: number, share: number) => this.ui.showMiss(n, share),
+    /** The very first run with its lessons, on a chosen seed. */
+    lesson: (seed = 5) => {
+      this.start(seed, 1);
+      this.show.teach = true;
+      this.show.start(seed);
+    },
+    miss: (o: Parameters<Ui['showMiss']>[0]) => this.ui.showMiss(o),
   };
 
   onStart(): void {
@@ -184,7 +225,15 @@ class Kororin implements Game {
     if (!old) save.data.runs++;
     this.show.teach = save.data.runs <= 1;
     this.simT = this.drawnT = 0;
-    this.show.start(old?.seed ?? this.newSeed(), old?.cmds ?? []);
+    try {
+      this.show.start(old?.seed ?? this.newSeed(), old?.cmds ?? []);
+    } catch {
+      // a saved run that cannot be played again: a new one instead of a dead page
+      this.dropped = true;
+      this.show.start(this.newSeed());
+    }
+    if (this.dropped) this.view.later(0.1, () => this.ui.shout('あたらしい しまに なったよ', { size: 30, tone: 'gold', life: 1.3 }));
+    this.dropped = false;
     save.write();
     if ('start' in sounds) audio.sfx.play('start');
   }
@@ -260,13 +309,8 @@ class Kororin implements Game {
         else this.aimAt(p.x, p.y - this.above(p.y));
         return;
       }
-      const h = view.layout.hand(show.slot), dy = p.y - start.y;
-      if (dy > -18) {
-        show.setAim(null);
-        return;
-      }
-      const L = view.layout;
-      this.aimAt(Math.max(20, Math.min(L.W - 20, h.x + (p.x - start.x) * GAIN)), Math.max(L.top + 6, h.y + dy * GAIN));
+      if (p.y - start.y > -18) show.setAim(null);
+      else this.aimAt(Math.max(20, Math.min(view.layout.W - 20, p.x)), p.y - ABOVE);
     },
     dragEnd: () => {
       const aim = this.show.aim, held = this.hold;
@@ -358,10 +402,11 @@ function logo(): HTMLElement {
 }
 
 document.title = GAME.title;
-const booted = bootGame<SaveData>({
+let booted: Booted<SaveData> | null = null;
+const boot = (): Booted<SaveData> => bootGame<SaveData>({
   audio: manifest as unknown as AudioManifest,
   track: MENU in tracks ? MENU : Object.keys(tracks)[0]!,
-  save: { version: 1, defaults: () => ({ runs: 0, wins: 0, best: 0, far: 0, seen: [], music: true, effects: true, run: null }) },
+  save: { version: 1, defaults: fresh },
   create: (app) => new Kororin(app),
   title: (app) => {
     const content = document.createElement('div'), d = app.save.data;
@@ -384,7 +429,18 @@ const booted = bootGame<SaveData>({
   pauseContent: (app) => pauseScreen(app),
 });
 function kororin(): Kororin {
-  return booted.game as Kororin;
+  return booted!.game as Kororin;
+}
+/** Without WebGL nothing can be drawn: say so instead of showing an empty page. */
+function cannotPlay(): void {
+  const box = document.createElement('div'), again = document.createElement('button');
+  box.className = 'k-none';
+  box.textContent = 'この ブラウザでは あそべません';
+  again.type = 'button';
+  again.textContent = 'もういちど よみこむ';
+  again.addEventListener('click', () => location.reload());
+  box.append(again);
+  document.body.append(box);
 }
 
 function pauseScreen(app: App<SaveData>): HTMLElement {
@@ -400,6 +456,10 @@ function pauseScreen(app: App<SaveData>): HTMLElement {
     for (const id of order) list.insertAdjacentHTML('beforeend', `<div><img alt="" src="${g.iconOf(id)}">${giftText(id)}</div>`);
     box.append(list);
   }
+  const how = document.createElement('div');
+  how.className = 'how';
+  how.innerHTML = `<h3>あそびかた</h3>${g.orderStrip()}<div>どうぶつを なげると まわりが 1つ すすむ</div><div>おなじ こが 3にん つながると はじける</div><div>はなの そばで はじけると はなが そだつ</div>`;
+  box.append(how);
   const row = document.createElement('div');
   row.className = 'row';
   const toggle = (name: string, key: 'music' | 'effects'): void => {
@@ -437,4 +497,11 @@ function pauseScreen(app: App<SaveData>): HTMLElement {
   row.append(again);
   box.append(row);
   return box;
+}
+
+try {
+  booted = boot();
+} catch (e) {
+  if (document.createElement('canvas').getContext('webgl2')) throw e;
+  cannotPlay();
 }

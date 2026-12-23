@@ -60,7 +60,7 @@ export function gameBuild(): Plugin {
         fileName: 'manifest.webmanifest',
         source: JSON.stringify(
           {
-            id: './',
+            id: game.publicBase,
             name: game.title,
             short_name: game.shortName,
             description: game.description,

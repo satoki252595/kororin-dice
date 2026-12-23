@@ -5,7 +5,7 @@
  * `playOne` is a pure function of its arguments: the runner spreads games over processes and
  * checks that the split does not change the result.
  */
-import { bloomOf, CELLS, CFG, contextOf, createRun, FLOWER, GIFT, lv, N, NB, popSpots, rng, simulate, teamIdOf, teamOf } from './core.ts';
+import { bloomOf, CELLS, CFG, contextOf, createRun, FLOWER, GIFT, lv, N, NB, popSpots, rng, simulate, teamCounts, teamIdOf, teamOf } from './core.ts';
 import type { Command, Config, RunState, SimResult } from './types.ts';
 
 export type Metrics = Record<string, number>;
@@ -208,6 +208,16 @@ export const DRAFTS: Record<string, Draft> = {
   match: (S, r) => {
     const { team } = teamOf(S.gifts);
     return top(S.offer.map((id) => (teamIdOf(id) === team ? 6 : 0) + (PRIOR.includes(id) ? 3 - PRIOR.indexOf(id) * 0.2 : 1) + r() * 0.1));
+  },
+  /** The pair habit: complete a pair, else stay with an animal already owned once. */
+  pair: (S, r) => {
+    const n = teamCounts(S.gifts);
+    return top(S.offer.map((id) => (n[teamIdOf(id)] === 1 ? 6 : 0) + (PRIOR.includes(id) ? 3 - PRIOR.indexOf(id) * 0.2 : 1) + r() * 0.1));
+  },
+  /** The team habit with nothing else: a card of the largest team if one is offered. */
+  animal: (S, r) => {
+    const { team } = teamOf(S.gifts);
+    return top(S.offer.map((id) => (teamIdOf(id) === team ? 1 : 0) + r() * 0.5));
   },
   think: (S) => top(S.offer.map((id) => rolloutValue(S, id, 4))),
 };

@@ -1,5 +1,5 @@
 // A labelled set of screenshots at the three phone sizes, plus one contact sheet per engine.
-//   npm run build && npm run shots [-- --engine=chromium|webkit --only=label --out=.scratch/shots]
+//   npm run build && npm run shots [-- --engine=chromium|webkit --only=label,label --out=.scratch/shots]
 // What is photographed is listed in tools/scenes.mjs. The sim and all animation are frozen, so
 // the same build gives the same pictures.
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import { launch, openPhone, option, ROOT, serve, SIZES, startGame } from './brow
 import { scenes } from './scenes.mjs';
 
 const engine = option('engine', 'chromium');
-const only = option('only');
+const only = option('only')?.split(',');
 const [w, h] = option('size', '').split('x').map(Number);
 const sizes = w ? SIZES.filter((s) => s.width === w).concat(SIZES.some((s) => s.width === w) ? [] : [{ name: `${w}x${h}`, width: w, height: h, dpr: 2 }]) : SIZES;
 const out = path.resolve(ROOT, option('out', '.scratch/shots'), engine);
@@ -19,8 +19,9 @@ const made = [];
 try {
   await Promise.all(
     sizes.map(async (size) => {
-      for (const s of scenes) {
-        if (only && s.label !== only) continue;
+      const queue = scenes.filter((s) => !only || only.includes(s.label));
+      const one = async () => {
+       for (let s; (s = queue.shift());) {
         const ctx = await openPhone(browser, size, { serviceWorkers: 'block' });
         const page = await ctx.newPage();
         page.on('pageerror', (e) => console.error(`${s.label} ${size.name}: ${e.message}`));
@@ -39,7 +40,9 @@ try {
         await page.screenshot({ path: file });
         made.push({ label: s.label, size: size.name, file });
         await ctx.close();
-      }
+       }
+      };
+      await Promise.all([one(), one(), one()]);
     }),
   );
   const order = (a) => scenes.findIndex((s) => s.label === a.label) * 10 + sizes.findIndex((s) => s.name === a.size);

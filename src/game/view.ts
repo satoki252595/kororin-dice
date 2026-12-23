@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { CALM, CreatureField, CrowdField, Crowns, DIE, JOY, poseMatrix, SAD, SPECIES, WOW } from '../art/cast';
 import { FACE_Y, FlowerField } from '../art/flowers';
 import { Billboards, PARTY, Rings } from '../art/fx';
-import { Portraits } from '../art/portraits';
+import { Portraits, type FilmSource } from '../art/portraits';
 import { addLights, Clouds, createIslet, disposeAll, IslandView, KING_THEME, Shadows, Sky, THEMES } from '../art/world';
 import type { GameRect, Repaints } from '../shell';
 import { CELLS, F, N, rng } from '../sim/core';
@@ -97,7 +97,13 @@ export class View {
   kingHand = -1;
   king: Ent | null = null;
   aim: Preview | null = null;
+  /** Cells where the chosen die pops something; the others are a little darker. */
   lit: number[] = [];
+  /** Of those: the long chains (a gold ring) and the short ones (a faint ring). */
+  strong: number[] = [];
+  faint: number[] = [];
+  /** Creatures that found each other, ringed until this time (the very first throw). */
+  family: { cells: number[]; until: number } | null = null;
   star = -1;
   /** Level of the てん gift of each species: shown as a badge on every such creature. */
   power: number[] = [0, 0, 0, 0, 0, 0];
@@ -146,12 +152,12 @@ export class View {
   private readonly P = new THREE.Vector3();
   private readonly Q = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement, repaints: Repaints) {
+  constructor(canvas: HTMLCanvasElement, repaints: Repaints, film: FilmSource = 1) {
     this.repaints = repaints;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
-    this.portraits = new Portraits(this.renderer, repaints);
+    this.portraits = new Portraits(this.renderer, repaints, 176, film);
     addLights(this.scene);
     this.field = new CreatureField(this.scene, 90);
     this.crowd = new CrowdField(this.scene, 220);
@@ -276,6 +282,9 @@ export class View {
     this.aim = null;
     this.hint = null;
     this.lit = [];
+    this.strong = [];
+    this.faint = [];
+    this.family = null;
     this.rays = this.raysNow = this.shake = this.zoom = this.lift = this.liftNow = 0;
   }
 
@@ -306,9 +315,12 @@ export class View {
     const dx = e.x - fromX || 0.01, dz = e.z - fromZ;
     e.act = { type: 'roll', t: -delay, dur: 0.32, to, axis: new THREE.Vector3(dz, 0, -dx).normalize(), swapped: false };
   }
-  swell(cell: number): void {
+  /** Just before it pops; `v` = who it is by now (it may still have been rolling). */
+  swell(cell: number, v: number): void {
     const e = this.board[cell];
-    if (e) e.act = { type: 'swell', t: -this.r(0, 0.04), dur: 0.17 };
+    if (!e) return;
+    e.v = v;
+    e.act = { type: 'swell', t: -this.r(0, 0.04), dur: 0.17 };
   }
   /** Swell and lean over to a place: a hug. */
   lean(cell: number, x: number, z: number): void {
@@ -723,12 +735,22 @@ export class View {
     const { M, T, field, shadows, rings, aim } = this, cells = this.layout.cells;
     const known = !!aim?.known;
     const next = new Map(known ? aim!.next.map((b) => [b.i, b.to]) : []);
-    // the spots where the chosen die pops something: a bright ring, and everybody else a little darker
+    // where the chosen die pops something everybody keeps the full light; a ring says: long chain
     const guide = !known && this.handOn && this.lit.length > 0, lit = new Set(guide ? this.lit : []), beat = 0.5 + Math.sin(T * 5) * 0.5;
-    for (const i of lit) {
-      if (this.board[i]?.act?.type === 'drop') continue;
-      rings.mark(cells[i]!.x, cells[i]!.z + 0.06, 0.64 + beat * 0.04, '#ffffff', 1, 0.025);
-      rings.mark(cells[i]!.x, cells[i]!.z + 0.06, 0.55 + beat * 0.04, '#ffb800', 1, 0.03);
+    if (guide) {
+      for (const i of this.strong) {
+        if (this.board[i]?.act?.type === 'drop') continue;
+        rings.mark(cells[i]!.x, cells[i]!.z + 0.06, 0.64 + beat * 0.04, '#ffffff', 1, 0.025);
+        rings.mark(cells[i]!.x, cells[i]!.z + 0.06, 0.55 + beat * 0.04, '#ffb800', 1, 0.03);
+      }
+      for (const i of this.faint) if (this.board[i]?.act?.type !== 'drop') rings.mark(cells[i]!.x, cells[i]!.z + 0.06, 0.6, '#ffffff', 0.35, 0.025);
+    }
+    if (this.family && T < this.family.until) {
+      for (const i of this.family.cells) {
+        const s = 0.66 + Math.abs(Math.sin(T * 9)) * 0.1;
+        rings.mark(cells[i]!.x, cells[i]!.z + 0.04, s, '#ffffff', 1, 0.05);
+        rings.mark(cells[i]!.x, cells[i]!.z + 0.04, s * 0.84, '#ff4d8d', 1, 0.055);
+      }
     }
     for (let i = 0; i < N; i++) {
       const e = this.board[i];
@@ -751,13 +773,12 @@ export class View {
         else flash = -0.42;
       }
       else if (guide) {
-        if (lit.has(i)) flash = Math.max(flash, 0.05 + beat * 0.07);
-        else flash = Math.max(flash - 0.24, -0.24);
+        if (!lit.has(i)) flash = Math.max(flash - 0.24, -0.24);
       }
       poseMatrix(M, e.x, y, e.z, { sx, sy, size: e.size * 0.94, spin: e.spin, angle: e.angle, yaw });
       field.add(e.v, mood, M, flash);
       shadows.add(e.x, e.z, e.size * (1 - clamp(y * 0.12, 0, 0.8)));
-      if (e.v === this.star && !e.spin && i !== aim?.cell) this.parts.put('star', e.x + 0.37, y + 0.2, e.z + 0.5, 0.36, 0.36, Math.sin(T * 2.4 + i) * 0.25, '#ffd21f');
+      if (e.v === this.star && !e.spin && i !== aim?.cell) this.parts.put('star', e.x + 0.37, y + 0.2, e.z + 0.5, 0.45, 0.45, Math.sin(T * 2.4 + i) * 0.25, '#ffd21f');
       const level = this.power[e.v]!;
       if (level && !e.spin && i !== aim?.cell) this.parts.put(level > 1 ? 'x2' : 'x1', e.x - 0.36, y + 0.92, e.z + 0.05, 0.36, 0.36, 0, '#ffffff');
     }
@@ -793,7 +814,7 @@ export class View {
 
   private drawAim(pv: Preview): void {
     const { M, T, layout: L } = this, c = L.cells[pv.cell]!;
-    const size = pv.king ? 1.8 : 1.3, y = (pv.king ? 1.5 : 1.12) + Math.sin(T * 6) * 0.08;
+    const size = pv.king ? 1.8 : 1.1, y = (pv.king ? 1.5 : 1.12) + Math.sin(T * 6) * 0.08;
     poseMatrix(M, c.x, y, c.z, { size, yaw: Math.sin(T * 3) * 0.12 });
     this.front(M, c.x, y, c.z, 0.55);
     this.field.add(pv.v, JOY, M, 0.08);
@@ -804,11 +825,11 @@ export class View {
     this.rings.mark(c.x, c.z, 0.62 + Math.sin(T * 8) * 0.04, '#fff36b');
     if (pv.king) this.crowns.add(c.x, y + DIE.h * size, c.z - 0.2, size * 0.8);
     if (!pv.known || pv.king) return;
-    // who each neighbour will be: a little animal in a bubble over its head
+    // who each neighbour will be: a little animal in a bubble beside its head, so both can be seen
     for (const b of pv.next) {
       const n = L.cells[b.i]!, hot = pv.pops.has(b.i);
-      const s = hot ? 0.62 : 0.52, by = 1.02 + (hot ? Math.abs(Math.sin(T * 9 + CELLS[b.i]!.i)) * 0.16 : 0);
-      this.P.set(n.x + (n.x - c.x) * 0.16, by, n.z + (n.z - c.z) * 0.1);
+      const s = hot ? 0.48 : 0.4, by = 1.2 + (hot ? Math.abs(Math.sin(T * 9 + CELLS[b.i]!.i)) * 0.16 : 0);
+      this.P.set(n.x + (n.x - c.x) * 0.16 + 0.25, by, n.z + (n.z - c.z) * 0.1);
       this.towardCamera(this.P, 1.7);
       this.parts.put('bubble', this.P.x, this.P.y + 0.2, this.P.z, s * 1.6, s * 1.6, 0, hot ? '#fff36b' : '#ffffff');
       this.towardCamera(this.P, 1.2);

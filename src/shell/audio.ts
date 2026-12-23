@@ -119,10 +119,10 @@ export class ShellAudio {
     const add = (key: string, f: { file: string; v: string }): void => {
       this.wanted.push({ key, url: `${this.base}${f.file}?v=${f.v}` });
     };
-    // the calm layer and the effects first: they are what the first seconds need
-    for (const [id, t] of Object.entries(this.manifest.tracks)) add(`${id}:0`, t.layers[0]);
+    // the small effects first, they are what the first seconds need; then the tracks in the order
+    // of tools/audio/index.mjs, each with its calm layer before its fever layer
     for (const [name, s] of Object.entries(this.manifest.sfx)) add(`sfx:${name}`, s);
-    for (const [id, t] of Object.entries(this.manifest.tracks)) if (t.layers[1]) add(`${id}:1`, t.layers[1]);
+    for (const [id, t] of Object.entries(this.manifest.tracks)) t.layers.forEach((l, i) => l && add(`${id}:${i}`, l));
     const onTap = (): void => {
       if (this.wantRunning && this.state !== 'running') this.unlock();
     };

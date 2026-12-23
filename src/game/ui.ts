@@ -1,6 +1,6 @@
 /** HUD and screens over the canvas: plain DOM, written only when something changed. */
-import { JOY } from '../art/cast';
-import { CFG, teamIdOf, teamMult, teamOf } from '../sim/core';
+import { CALM, JOY, SPECIES } from '../art/cast';
+import { CFG, teamCounts, teamIdOf, teamMult } from '../sim/core';
 import type { GiftArt } from './giftart';
 import { full, giftColor, giftText, short } from './gifts';
 import { clamp } from './layout';
@@ -12,6 +12,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', parent?: HT
   parent?.appendChild(e);
   return e;
 };
+
+const HEART = '<svg class="heart" viewBox="0 0 24 24"><path d="M12 21C5 15 2 12 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4-3 7-10 13z" fill="#ff3d7f" stroke="#fff" stroke-width="2.500"/></svg>';
 
 export type Tone = 'white' | 'gold' | 'pink' | 'hot';
 const TONES: Record<Tone, [string, string]> = { white: ['#ffffff', '#4a2a9a'], gold: ['#fff36b', '#e2407c'], pink: ['#ffd0e6', '#b0125e'], hot: ['#fff36b', '#d4145a'] };
@@ -29,6 +31,13 @@ export interface Totals {
   bank: number;
   sum: number;
 }
+
+/** A screen that has just opened takes no press that began in its first moments, ms. */
+const ARM_MS = 600;
+/** Frames in a row slower than this (ms) stop the moving pictures of the gift cards. */
+const SLOW_MS = 40, SLOW_FRAMES = 10;
+/** Moment of the little film that is shown as a still picture. */
+const STILL_T = 1.7;
 
 export interface UiHooks {
   pick(i: number): void;
@@ -51,13 +60,21 @@ export class Ui {
   private readonly petals: HTMLDivElement[];
   private readonly shoutEl: HTMLDivElement;
   private readonly plusEl: HTMLDivElement;
+  private readonly countEl: HTMLElement;
+  private readonly chipsEl: HTMLElement;
+  private readonly tags: { e: HTMLDivElement; age: number; x: number; y: number }[];
   private readonly flashEl: HTMLDivElement;
   private readonly gifts: HTMLDivElement;
   private readonly cards: HTMLDivElement;
   private readonly giftHead: HTMLHeadingElement;
+  private readonly giftTip: HTMLDivElement;
   private readonly giftGoal: HTMLDivElement;
   private readonly art: GiftArt;
   private readonly hooks: UiHooks;
+  /** When the last press began, wherever it was. */
+  private downAt = -1e9;
+  private cardsArmed: (e: MouseEvent) => boolean = () => true;
+  private film = { turn: 0, at: 0, t: -1, slow: 0, still: false, draws: 0 };
   private films: { c: CanvasRenderingContext2D; id: string; w: number; h: number; dpr: number }[] = [];
   private sheet: HTMLDivElement | null = null;
   private queue: Word[] = [];
@@ -97,12 +114,33 @@ export class Ui {
     this.fav = el('div', 'k-fav', this.hud);
     this.left = el('div', 'k-left', this.hud);
     this.plusEl = el('div', 'k-plus off', this.root);
+    this.countEl = el('b', '', this.plusEl);
+    this.chipsEl = el('span', '', this.plusEl);
+    this.tags = [0, 1, 2, 3, 4, 5].map(() => ({ e: el('div', 'k-tag off', this.root), age: 9, x: 0, y: 0 }));
     this.shoutEl = el('div', 'k-shout off', this.root);
     this.gifts = el('div', 'k-gifts off', this.root);
     this.giftHead = el('h2', '', this.gifts);
+    this.giftTip = el('div', 'k-tip gone', this.gifts);
     this.cards = el('div', 'k-cards', this.gifts);
     this.giftGoal = el('div', 'k-nextgoal', this.gifts);
     this.flashEl = el('div', 'k-flash', this.root);
+    document.addEventListener('pointerdown', () => (this.downAt = performance.now()), true);
+  }
+
+  /**
+   * A player who taps to hurry must not press what appears under the finger: `e` fades in, and the
+   * returned test says whether a click counts, by the time its press began.
+   */
+  private arm(e: HTMLElement): (ev: MouseEvent) => boolean {
+    const from = performance.now() + ARM_MS;
+    e.classList.remove('k-arm');
+    void e.offsetWidth;
+    e.classList.add('k-arm');
+    return (ev) => {
+      const now = performance.now();
+      // a key or a screen reader clicks without a press
+      return (ev.detail === 0 || now - this.downAt > 3000 ? now : this.downAt) >= from;
+    };
   }
 
   resize(W: number, H: number, safeTop: number, topZone: number): void {
@@ -112,6 +150,7 @@ export class Ui {
     this.topZone = topZone;
     this.root.classList.toggle('k-tall', topZone - safeTop >= 140);
     this.sizeFilms();
+    this.drawFilms(); // a new size empties a canvas, and calm cards are drawn only once
   }
   private text(e: HTMLElement, s: string): void {
     if (this.last.get(e) === s) return;
@@ -133,11 +172,11 @@ export class Ui {
   setShelf(got: readonly string[], at: number): void {
     const count: Record<string, number> = {};
     for (const id of got) count[id] = (count[id] ?? 0) + 1;
-    const { team } = teamOf(count), mult = teamMult(count);
+    const of = teamCounts(count), mult = teamMult(count);
     let s = '';
     for (let i = 0; i < CFG.islands; i++) {
       const id = got[i];
-      s += id ? `<span class="got${mult > 1 && teamIdOf(id) === team ? ' mate' : ''}" style="--tc:${giftColor(id)[1]}" data-id="${id}"><img alt="" src="${this.art.icon(id)}"></span>` : `<span class="${i === at ? 'now' : ''}"></span>`;
+      s += id ? `<span class="got${mult > 1 && of[teamIdOf(id)]! >= 2 ? ' mate' : ''}" style="--tc:${giftColor(id)[1]}" data-id="${id}"><img alt="" src="${this.art.icon(id)}"></span>` : `<span class="${i === at ? 'now' : ''}"></span>`;
     }
     if (mult > 1) s += `<em>×${mult}</em>`;
     this.html(this.shelf, s + `<span class="boss ${at >= CFG.islands ? 'now' : ''}" data-id="crown"></span>`);
@@ -160,11 +199,11 @@ export class Ui {
     this.bar.classList.toggle('off', o.king);
     this.text(this.goalTag, `めあて ${short(o.goal)}`);
     this.fav.classList.toggle('off', o.star < 0);
-    if (o.star >= 0) this.html(this.fav, `<span class="pic"><img alt="" src="${this.art.face(o.star, JOY)}"></span><span class="txt">×${CFG.starVal}</span>`);
+    if (o.star >= 0) this.html(this.fav, `<span class="pic"><img alt="" src="${this.art.face(o.star, JOY)}"></span><span class="txt">ほし ×${CFG.starVal}</span>`);
   }
   setLeft(n: number, hearts: number, king: boolean): void {
     this.left.classList.toggle('last', n === 1 && !king);
-    this.html(this.left, `<span class="pic">${n}${hearts > 0 && !king ? '<svg class="heart" viewBox="0 0 24 24"><path d="M12 21C5 15 2 12 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4-3 7-10 13z" fill="#ff3d7f" stroke="#fff" stroke-width="2.500"/></svg>' : ''}</span><span class="txt">のこり</span>`);
+    this.html(this.left, `<span class="pic">${n}${hearts > 0 && !king ? HEART : ''}</span><span class="txt">のこり</span>`);
   }
   /** The true numbers of the island. The big number runs after them. */
   setTotals(t: Totals, jump = false): void {
@@ -188,6 +227,17 @@ export class Ui {
     this.plate = line;
   }
   private plate: string | null = null;
+  /** What stands in the line under the bar when nothing else does (the lessons of the first island). */
+  setNote(html: string | null, strip = false): void {
+    this.note = html;
+    this.strip = strip;
+  }
+  private note: string | null = null;
+  private strip = false;
+  /** Who comes after whom: the one thing to know about these dice. */
+  order(): string {
+    return `<span class="k-order">${SPECIES.map((s, v) => `<img alt="${s.name}" src="${this.art.face(v, CALM)}">`).join('<i>→</i>')}<i>↺</i></span>`;
+  }
   get counting(): boolean {
     return this.shown !== this.real;
   }
@@ -241,10 +291,23 @@ export class Ui {
     this.shoutEl.classList.add('off');
     this.plus.age = 9;
     this.plusEl.classList.add('off');
+    for (const t of this.tags) {
+      t.age = 9;
+      t.e.classList.add('off');
+    }
   }
-  /** The small "+120" where it happened. */
-  gain(text: string, x: number, y: number): void {
-    this.text(this.plusEl, text);
+  /** A small sign over a creature ("+1"). */
+  tag(text: string, x: number, y: number): void {
+    const t = this.tags.reduce((a, b) => (b.age > a.age ? b : a));
+    this.text(t.e, text);
+    Object.assign(t, { age: 0, x, y });
+    t.e.classList.remove('off');
+  }
+  /** Where it happened: how many popped in this throw so far, growing with them, and the "+120". */
+  gain(text: string, x: number, y: number, count = 0): void {
+    this.text(this.countEl, count ? `${count}こ！` : '');
+    if (count) this.countEl.style.fontSize = `${Math.round(28 + 28 * clamp((count - 3) / 17, 0, 1))}px`;
+    this.text(this.chipsEl, text);
     this.plus = { age: 0, x: clamp(x, 60, this.W - 60), y: clamp(y, this.topZone + 74, this.H - 150) };
     this.plusEl.classList.remove('off');
   }
@@ -254,11 +317,14 @@ export class Ui {
 
   // ---------------------------------------------------------------- gift screen
 
-  showGifts(offer: readonly string[], order: readonly string[], o: { head: string; next: string }): void {
+  showGifts(offer: readonly string[], order: readonly string[], o: { head: string; next: string; tip?: string }): void {
     const own: Record<string, number> = {};
     for (const id of order) own[id] = (own[id] ?? 0) + 1;
     this.text(this.giftHead, o.head);
     this.text(this.giftGoal, o.next);
+    this.text(this.giftTip, o.tip ?? '');
+    this.giftTip.classList.toggle('gone', !o.tip);
+    this.cardsArmed = this.arm(this.cards);
     this.cards.classList.remove('done');
     this.cards.textContent = '';
     this.films = [];
@@ -269,20 +335,21 @@ export class Ui {
       b.style.setProperty('--a', a);
       b.style.setProperty('--b', c);
       const cv = el('canvas', '', el('div', 'film', b)), txt = el('div', 'txt', b);
-      el('img', 'icon', txt).src = this.art.icon(id);
-      const name = el('span', '', txt);
+      const p = el('div', 'chip', txt), row = el('div', 'name', txt);
+      el('img', 'icon', row).src = this.art.icon(id);
+      const name = el('span', '', row);
       for (const w of giftText(id).split(' ')) {
         el('b', '', name).textContent = w;
         name.append(' ');
       }
-      // a card that makes the team stronger says so: everything is worth twice as much again
-      const after = teamMult({ ...own, [id]: (own[id] ?? 0) + 1 });
-      const p = el('div', after > teamMult(own) ? 'pair up' : 'pair', b);
-      el('img', '', p).src = this.art.face(teamIdOf(id), JOY);
-      if (after > teamMult(own)) p.append(`なかま ×${after}`);
+      // whose card it is, and whether it makes a pair: then everything is worth twice as much
+      const after = teamMult({ ...own, [id]: (own[id] ?? 0) + 1 }), up = after > teamMult(own), who = teamIdOf(id);
+      p.classList.toggle('up', up);
+      el('img', '', p).src = this.art.face(who, JOY);
+      p.append(up ? `ペア！ てん ×${after}` : `${SPECIES[who]!.name}の なかま`);
       this.films.push({ c: cv.getContext('2d')!, id, w: 0, h: 0, dpr: 1 });
-      b.addEventListener('click', () => {
-        if (this.cards.classList.contains('done')) return;
+      b.addEventListener('click', (e) => {
+        if (this.cards.classList.contains('done') || !this.cardsArmed(e)) return;
         this.cards.classList.add('done');
         b.classList.add('pick');
         this.hooks.pick(i);
@@ -290,6 +357,7 @@ export class Ui {
     });
     this.gifts.classList.remove('off');
     this.hud.classList.add('quiet');
+    this.film = { turn: 0, at: performance.now(), t: this.t, slow: 0, still: false, draws: 0 };
     this.sizeFilms();
     this.drawFilms();
   }
@@ -305,11 +373,29 @@ export class Ui {
     }
   }
   private drawFilms(): void {
-    this.films.forEach((f, i) => {
-      if (!f.w) return;
-      f.c.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
-      this.art.demo(f.c, f.id, f.w, f.h, this.calm ? 1.7 : this.t + i * 0.5);
-    });
+    this.films.forEach((_, i) => this.drawFilm(i));
+  }
+  private drawFilm(i: number): void {
+    const f = this.films[i];
+    if (!f?.w) return;
+    this.film.draws++;
+    f.c.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
+    this.art.demo(f.c, f.id, f.w, f.h, this.calm || this.film.still ? STILL_T : this.t + i * 0.5);
+  }
+  /**
+   * Once per picture, however many steps of time it holds: one card after the other moves on, so
+   * each runs at a third of the frame rate. A phone that cannot do even that gets still pictures.
+   */
+  frame(now: number): void {
+    const f = this.film, gap = now - f.at, passed = this.t - f.t;
+    f.at = now;
+    f.t = this.t;
+    if (!this.films.length || this.calm || f.still || passed === 0) return;
+    f.slow = gap > SLOW_MS ? f.slow + 1 : 0;
+    f.still = f.slow >= SLOW_FRAMES;
+    // all of them for the last time, or after a leap in time (tests)
+    if (f.still || passed > 0.4) this.drawFilms();
+    else this.drawFilm(f.turn++ % this.films.length);
   }
   hideGifts(): void {
     this.hud.classList.remove('quiet');
@@ -329,7 +415,10 @@ export class Ui {
     const b = el('button', 'k-go', s);
     b.type = 'button';
     b.innerHTML = button;
-    b.addEventListener('click', () => this.hooks.again());
+    const armed = this.arm(b);
+    b.addEventListener('click', (e) => {
+      if (armed(e)) this.hooks.again();
+    });
   }
   closeSheet(): void {
     this.sheet?.remove();
@@ -339,8 +428,13 @@ export class Ui {
     return !!this.sheet;
   }
   /** Missed the goal, but there is another try at this island. */
-  showMiss(short_: number, share: number): void {
-    this.openSheet(`<div class="head">${share > 0.7 ? 'おしい！' : 'もう ちょっと！'}</div><div class="near">めあてまで あと</div><div class="big">${full(short_)}</div><div class="meter"><i style="transform:scaleX(${clamp(share, 0.02, 1).toFixed(3)})"></i></div>`, 'もういちど！');
+  showMiss(o: { lack: number; goal: number; share: number; tip: string }): void {
+    this.openSheet(
+      `<div class="head">${o.share > 0.7 ? 'おしい！' : 'もう ちょっと！'}</div><div class="near">なげる かずが なくなった</div><div class="near">めあて ${short(o.goal)}まで あと</div><div class="big">${short(o.lack)}</div>` +
+        `<div class="meter"><i style="transform:scaleX(${clamp(o.share, 0.02, 1).toFixed(3)})"></i></div>` +
+        `<div class="tip">${o.tip}</div><div class="once">${HEART.replace('class="heart"', 'class="broken l"')}${HEART.replace('class="heart"', 'class="broken r"')}<span>あと 1かい！</span></div>`,
+      'もういちど！',
+    );
   }
   showResult(o: { win: boolean; score: number; best: number; isBest: boolean; team: readonly string[]; island: number; short: number; share: number }): void {
     const near = o.win ? '' : `<div class="near">しま ${o.island} の めあてまで あと ${short(o.short)}</div><div class="meter"><i style="transform:scaleX(${clamp(o.share, 0.02, 1).toFixed(3)})"></i></div>`;
@@ -377,7 +471,8 @@ export class Ui {
     this.bar.classList.toggle('full', share >= 1 || (!!g && guessed >= this.goal));
     const t = g ?? this.now;
     this.sum.classList.toggle('plate', this.plate !== null);
-    this.html(this.sum, this.plate ?? this.customLine ?? `てん ${full(t.bank)} × <em>✿</em>${t.sum}`);
+    this.sum.classList.toggle('strip', this.strip && !!this.note && this.plate === null && this.customLine === null);
+    this.html(this.sum, this.plate ?? this.customLine ?? this.note ?? `てん ${full(t.bank)} × <em>✿</em>${t.sum}`);
 
     if (this.word) {
       this.word.age += dt;
@@ -397,13 +492,18 @@ export class Ui {
         this.style(this.plusEl, `translate(-50%,-50%) translate(${Math.round(p.x - this.W / 2)}px,${Math.round(p.y - p.age * 34)}px)`);
       }
     }
+    for (const s of this.tags) {
+      if (s.age >= 0.9) continue;
+      s.age += dt;
+      if (s.age >= 0.9) s.e.classList.add('off');
+      else this.style(s.e, `translate(-50%,-50%) translate(${Math.round(s.x)}px,${Math.round(s.y - s.age * 20)}px) scale(${(this.calm ? 1 : 1 + Math.max(0, 0.2 - s.age) * 2.5).toFixed(2)})`);
+    }
     if (this.flash > 0 || this.last.get(this.flashEl)) {
       this.flash = Math.max(0, this.flash - dt * 3.2);
       const s = this.flash > 0 ? this.flash.toFixed(2) : '';
       this.last.set(this.flashEl, s);
       this.flashEl.style.opacity = s || '0';
     }
-    if (this.films.length && !this.calm) this.drawFilms();
   }
   private style(e: HTMLElement, transform: string): void {
     if (e.style.transform !== transform) e.style.transform = transform;
@@ -411,7 +511,7 @@ export class Ui {
   get safe(): number {
     return this.safeTop;
   }
-  get values(): { shown: number; real: number; guess: number | null; word: string | null } {
-    return { shown: this.shown, real: this.real, guess: this.guess ? this.guess.bank * this.guess.sum : null, word: this.word?.text ?? null };
+  get values(): { shown: number; real: number; guess: number | null; word: string | null; film: { draws: number; still: boolean } } {
+    return { film: { draws: this.film.draws, still: this.film.still }, shown: this.shown, real: this.real, guess: this.guess ? this.guess.bank * this.guess.sum : null, word: this.word?.text ?? null };
   }
 }

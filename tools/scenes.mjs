@@ -42,8 +42,19 @@ const king = async (p) => {
   await act(p, { type: 'throw', slot: 1, cell: 19 });
 };
 
+const lesson = async (p, n) => {
+  await p.evaluate(() => window.__dbg.lesson(5));
+  await step(p, n);
+};
+
 export const scenes = [
   { label: 'title', play: false, sheet: true },
+  { label: 'lesson', sheet: true, setup: (p) => lesson(p, 110) },
+  { label: 'lesson-aim', setup: async (p) => { await lesson(p, 110); await best(p); await step(p, 20); } },
+  { label: 'plus-one', sheet: true, setup: async (p) => { await lesson(p, 110); await best(p, true); await step(p, 88); } },
+  { label: 'three', sheet: true, setup: async (p) => { await lesson(p, 110); await best(p, true); await until(p, { word: 'そろった' }); await step(p, 22); } },
+  { label: 'order', sheet: true, setup: async (p) => { await lesson(p, 110); await p.evaluate(() => { const s = window.__dbg.state(); window.__dbg.act({ type: 'throw', slot: 1, cell: s.faint[0] ?? s.lit[0] }); }); await step(p, 420); } },
+  { label: 'banner', seed: 5, setup: async (p) => { await until(p, { word: 'ばい！' }); await step(p, 20); } },
   { label: 'arrive', seed: 5, setup: (p) => step(p, 24) },
   { label: 'play', seed: 5, setup: (p) => step(p, 110) },
   { label: 'aim', seed: 5, sheet: true, setup: async (p) => { await step(p, 110); await best(p); await step(p, 20); } },
@@ -52,9 +63,10 @@ export const scenes = [
   { label: 'chain', seed: 5, sheet: true, setup: async (p) => { await step(p, 110); await best(p, true); await step(p, 100); } },
   { label: 'team', seed: 5, sheet: true, setup: async (p) => { await team(p); await best(p); await step(p, 20); } },
   { label: 'teamwork', seed: 5, sheet: true, setup: async (p) => { await team(p); await best(p, true); await step(p, 104); } },
-  { label: 'bloom', seed: 5, sheet: true, setup: async (p) => { await team(p); await best(p, true); await until(p, { word: 'はな ひらけ' }); await step(p, 34); } },
+  { label: 'bloom', seed: 5, sheet: true, setup: async (p) => { await team(p); await best(p, true); await until(p, { word: 'はな ひらけ' }); await step(p, 28); } },
   { label: 'clear', seed: 5, sheet: true, setup: async (p) => { await team(p); await best(p, true); await until(p, { word: 'しま クリア' }); await step(p, 40); } },
   { label: 'gift', seed: 5, sheet: true, setup: async (p) => { await team(p); await p.evaluate(() => window.__dbg.offer(['p2', 't1', 'f2'])); await step(p, 90); } },
+  { label: 'gift-pair', seed: 5, setup: async (p) => { await p.evaluate(() => { window.__dbg.grant(['pw3', 'mo1']); window.__dbg.offer(['p3', 'f3', 't2']); }); await step(p, 90); } },
   { label: 'isle2', seed: 5, setup: (p) => jump(p, 2) },
   { label: 'isle3', seed: 5, sheet: true, setup: (p) => jump(p, 3) },
   { label: 'isle4', seed: 5, sheet: true, setup: async (p) => { await jump(p, 4); await best(p, true); await step(p, 75); } },
@@ -63,6 +75,7 @@ export const scenes = [
   { label: 'comfort', seed: 4, setup: async (p) => { await lose(p, 'でも'); await step(p, 12); } },
   { label: 'king', seed: 5, sheet: true, setup: async (p) => { await jump(p, 6); await act(p, { type: 'aim', slot: 1, cell: 19 }); await step(p, 20); } },
   { label: 'slam', seed: 5, sheet: true, setup: async (p) => { await king(p); await step(p, 72); } },
+  { label: 'adding', seed: 5, setup: async (p) => { await king(p); await until(p, { word: '+' }); await step(p, 20); } },
   { label: 'finale', seed: 5, sheet: true, setup: async (p) => { await king(p); await until(p, { word: 'だい ばく' }); await step(p, 26); } },
   { label: 'result', seed: 5, sheet: true, setup: async (p) => { await king(p); await until(p, { phase: 'over' }); await step(p, 50); } },
   { label: 'lost', seed: 4, setup: async (p) => { await lose(p, 'でも'); await step(p, 260); await act(p, { type: 'throw', slot: 1, cell: 19 }); await until(p, { phase: 'over' }); await step(p, 50); } },
