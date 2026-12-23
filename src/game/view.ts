@@ -11,7 +11,8 @@ import { CALM, CreatureField, CrowdField, Crowns, DIE, GOLD, JOY, poseMatrix, SA
 import { FACE_Y, FlowerField } from '../art/flowers';
 import { Billboards, PARTY, Rings } from '../art/fx';
 import { Pieces } from '../art/pieces';
-import { Portraits, readPicture, type FilmSource } from '../art/portraits';
+import { Portraits, readPicture, takePicture, type FilmSource } from '../art/portraits';
+import type { Raw } from './shot';
 import { addLights, Clouds, createIslet, disposeAll, IslandView, KING_THEME, Shadows, Sky, THEMES } from '../art/world';
 import type { GameRect, Repaints } from '../shell';
 import { CELLS, F, N, rng, ROW_CELLS } from '../sim/core';
@@ -87,6 +88,8 @@ export interface Preview {
 const KING_SIZE = 2.35;
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 
+/** One head of a picture: in what the animal wears, or with the accessory `id`. */
+export interface Head { v: number; id?: string; mood?: number; crown?: boolean }
 export class View {
   readonly layout = new Layout();
   readonly renderer: THREE.WebGLRenderer;
@@ -1066,6 +1069,15 @@ export class View {
    * again, so nothing has to be put back but the camera's target.
    */
   private snap(W: number, H: number, cam: THREE.Camera, fill: () => void, extra?: THREE.Object3D): HTMLCanvasElement {
+    const data = new ImageData(this.staged(fill, () => readPicture(this.renderer, this.scene, cam, W, H), extra), W, H);
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    cv.getContext('2d')!.putImageData(data, 0, 0);
+    return cv;
+  }
+  /** Fill the meshes, take the picture, and leave the stage as it was. */
+  private staged<T>(fill: () => void, take: () => T, extra?: THREE.Object3D): T {
     const parts = [this.field, this.crowd, this.shadows, this.crowns, this.pieces, this.wardrobe, this.bloom] as const;
     for (const p of parts) p.begin();
     fill();
@@ -1074,22 +1086,27 @@ export class View {
     const hidden = this.scene.children.filter((o) => o.visible && !(o instanceof THREE.Light) && !(o instanceof THREE.InstancedMesh && o.count > 0 && !this.scenery.has(o)));
     for (const o of hidden) o.visible = false;
     if (extra) this.scene.add(extra);
-    const data = new ImageData(readPicture(this.renderer, this.scene, cam, W, H), W, H);
+    const out = take();
     if (extra) this.scene.remove(extra);
     for (const o of hidden) o.visible = true;
     this.renderer.setViewport(0, 0, this.renderer.domElement.width, this.renderer.domElement.height);
-    const cv = document.createElement('canvas');
-    cv.width = W;
-    cv.height = H;
-    cv.getContext('2d')!.putImageData(data, 0, 0);
-    return cv;
+    return out;
   }
   /** Things of the stage that are instanced but never part of a picture. */
   private get scenery(): Set<THREE.Object3D> {
     return new Set([this.clouds.object, this.parts.object, this.rings.object]);
   }
   /** Heads in a grid; `size` px each. */
-  heads(list: readonly { v: number; id?: string; mood?: number; crown?: boolean }[], cols: number, size: number): HTMLCanvasElement {
+  heads(list: readonly Head[], cols: number, size: number): HTMLCanvasElement {
+    const { cam, fill, rows } = this.grid(list, cols);
+    return this.snap(cols * size, rows * size, cam, fill);
+  }
+  /** The same while something moves: nobody waits for the GPU, the pixels come a few frames later. */
+  headsLater(list: readonly Head[], cols: number, size: number): Promise<Raw> {
+    const { cam, fill, rows } = this.grid(list, cols);
+    return this.staged(fill, () => takePicture(this.renderer, this.scene, cam, cols * size, rows * size));
+  }
+  private grid(list: readonly Head[], cols: number): { cam: THREE.Camera; fill: () => void; rows: number } {
     const rows = Math.ceil(list.length / cols), cell = 1.62, tall = 0.42, e = 0.6, dist = 40;
     // no perspective: the heads at the ends of a row must look like those in its middle
     const cam = new THREE.OrthographicCamera((-cols * cell) / 2, (cols * cell) / 2, (rows * cell) / 2, (-rows * cell) / 2, 1, 200), { M } = this;
@@ -1097,7 +1114,7 @@ export class View {
     cam.lookAt(0, 0, 0);
     cam.updateMatrixWorld();
     const up = new THREE.Vector3(0, Math.cos(e), -Math.sin(e)), at = new THREE.Vector3();
-    return this.snap(cols * size, rows * size, cam, () => {
+    const fill = (): void => {
       list.forEach((o, i) => {
         const k = o.crown ? 0.8 : 0.9;
         at.copy(up).multiplyScalar(((rows - 1) / 2 - Math.floor(i / cols)) * cell - tall - (o.crown ? 0.12 : 0.06)).setX(((i % cols) - (cols - 1) / 2) * cell);
@@ -1106,7 +1123,8 @@ export class View {
         this.wardrobe.wear(o.v, M, { ...(o.id === undefined ? {} : { id: o.id }), crowned: !!o.crown });
         if (o.crown) this.crowns.add(at.x, at.y + (DIE.h + 0.02) * k, at.z - 0.1, k * 0.82, -0.1);
       });
-    });
+    };
+    return { cam, fill, rows };
   }
   /** All 28 accessories on one animal, seven in a row. */
   items(v: number, size: number): HTMLCanvasElement {

@@ -60,7 +60,7 @@ test('from the first result to the home, a leader, and a run with a map', async 
   await toResult(page);
   await expect(page.getByText('つぎは 2にんめの リーダー')).toBeVisible();
   await onPage(page, '.k-sheet button, .k-homebtn');
-  await onPage(page, '.k-sheet, .k-newitem', 40);
+  await onPage(page, '.k-sheet, .k-newitem', 34);
   await page.getByRole('button', { name: 'ホーム' }).tap();
   await expect(page.locator('.k-home')).toBeVisible();
   await onPage(page, '.k-home button', 40);
@@ -131,7 +131,7 @@ test('the picture book dresses an animal, and it stays dressed', async ({ page }
   await page.locator('[data-item=ribon]').tap();
   await page.locator('[data-item=silk]').tap(); // not owned: only its rule
   await expect(page.getByText('「シルクハット」は')).toBeVisible();
-  for (const [tab, text] of [['gifts', 'おくりものを タップ'], ['lands', 'はらっぱ じま'], ['cast', 'きんの サイコロ']] as const) {
+  for (const [tab, text] of [['gifts', 'おくりものを タップ'], ['lands', 'はらっぱじま'], ['cast', 'きんの サイコロ']] as const) {
     await page.locator(`[data-tab=${tab}]`).tap();
     await expect(page.getByText(text)).toBeVisible();
     await onPage(page, '.k-book .foot', 20);

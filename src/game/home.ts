@@ -7,7 +7,7 @@ import { LEADERS, STAKES } from '../sim/core';
 import { button, el, flagPic } from './dom';
 import { spoken } from './gifts';
 import type { Pics } from './pics';
-import { type Daily, LEADER_IDS, leaderName, openLeaders, type SaveData } from './progress';
+import { type Daily, dailyOf, LEADER_IDS, leaderName, openLeaders, type SaveData } from './progress';
 
 export type Start = 'resume' | 'new' | 'day';
 export interface HomeHost {
@@ -48,7 +48,9 @@ export class Home {
     this.render();
   }
   render(): void {
-    const { host, panel } = this, d = host.save, t = host.today();
+    const { host, panel } = this, d = host.save;
+    // an island begun yesterday can still be finished, and is shown as what it is
+    const t = d.dayRun?.day ? dailyOf(new Date(`${d.dayRun.day}T12:00:00`)) : host.today();
     panel.textContent = '';
 
     const day = el('div', 'day', panel), left = el('div', 'txt', day), again = d.daily?.day === t.day ? d.daily.best : null;

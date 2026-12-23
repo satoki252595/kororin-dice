@@ -84,6 +84,7 @@ const look = (page) =>
       active: reg?.active?.state ?? null,
     };
   }, GAME.prefix);
+const shellFiles = (page, dir) => page.evaluate(async (n) => ((await caches.has(n)) ? (await (await caches.open(n)).keys()).length : 0), `${GAME.prefix}shell-${idOf(dir)}`);
 const update = (page) => page.evaluate(async () => void (await (await navigator.serviceWorker.getRegistration()).update().catch(() => undefined)));
 const visit = async (page, h) => {
   await page.goto(h.url);
@@ -221,6 +222,35 @@ const scenarios = {
     h.audioMs = 0;
     await visit(page, h);
     await installed(page, A);
+  },
+  async 'a shell that another game of the origin threw away comes back online'({ page, h }) {
+    h.dir = B; // the build that can do it
+    await visit(page, h);
+    await installed(page, B);
+    // as /suika-game/ does when it starts: everything that is not its own goes
+    await page.evaluate(async () => { for (const k of await caches.keys()) await caches.delete(k); });
+    // while the host fails nothing half-done may stay
+    h.fail = /^icons\/icon-512/;
+    await visit(page, h);
+    await page.waitForTimeout(700);
+    must((await shellFiles(page, B)) === 0, 'all of it or nothing');
+    h.fail = null;
+    await visit(page, h);
+    const all = await until('the shell is back', async () => (await shellFiles(page, B)) > 5 && (await shellFiles(page, B)));
+    // one file is missing, and the host is down: what is there stays
+    await page.evaluate(async (n) => { const c = await caches.open(n); await c.delete((await c.keys()).find((r) => r.url.includes('icon-192'))); }, `${GAME.prefix}shell-${idOf(B)}`);
+    h.fail = /icon-192/;
+    await visit(page, h);
+    await page.waitForTimeout(700);
+    must((await shellFiles(page, B)) === all - 1, 'a failed refill deletes nothing');
+    h.fail = null;
+    await visit(page, h);
+    await until('complete again', async () => (await shellFiles(page, B)) === all);
+    h.down = true;
+    await page.reload();
+    await page.waitForFunction(() => window.__dbg);
+    must((await buildOf(page)) === idOf(B), 'and it plays offline');
+    await startGame(page);
   },
   async 'rolling back works and keeps the save'({ page, h, ctx, notes }) {
     h.dir = B;

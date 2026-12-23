@@ -6,6 +6,7 @@
   "description": "サイコロの なかまを しまへ ぽーん。となりも ころころ、はなが ひらいて てんが どっかーん！",
   "backdrop": "#7fd4f5",
   "themeColor": "#7fd4f5",
+  "site": "https://satoki252595.github.io",
   "publicBase": "/kororin-dice/",
   "testPort": 4182
 }

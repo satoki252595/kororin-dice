@@ -11,6 +11,9 @@ import { goalOf, ITEM_IDS, nextOf, type SaveData } from './progress';
 export type Tab = 'wear' | 'gifts' | 'lands' | 'cast';
 const TABS: readonly [Tab, string][] = [['wear', 'きせかえ'], ['gifts', 'おくりもの'], ['lands', 'しま'], ['cast', 'なかま']];
 
+/** A line that may break between its parts, but never inside one. */
+const parts = (s: string): string => s.split(' ').map((p) => `<span>${p}</span>`).join(' ');
+
 export interface BookHost {
   readonly save: SaveData;
   readonly pics: Pics;
@@ -109,16 +112,16 @@ export class Book {
       const has = d.taken.includes(g.id), seen = has || d.seen.includes(g.id);
       button(`cell${has ? '' : seen ? ' seen' : ' lock'}`, grid, seen ? `<img alt="${giftText(g.id)}" src="${this.host.icon(g.id)}">` : '？', () => this.note(seen ? giftText(g.id) : 'まだ みて いない おくりもの'));
     }
-    this.note('おくりものを タップ すると なまえが でるよ');
+    this.note('おくりものを タップすると なまえが でるよ');
   }
   private lands(): void {
     const { save: d, pics } = this.host, grid = el('div', 'grid two', this.body);
     this.count.textContent = '';
     THEMES.slice(0, 5).forEach((t, i) => {
       const best = d.lands[t.id];
-      el('div', `cell${best ? '' : ' lock'}`, grid, `<img alt="" src="${pics.land(i)}"><span>${best ? t.name : '？？？'}</span><em>${best ? spoken(best) : '−'}</em>`);
+      el('div', `cell${best ? '' : ' lock'}`, grid, `<img alt="" src="${pics.land(i)}"><span>${best ? t.name : '？？？'}</span><em>${best ? parts(spoken(best)) : '−'}</em>`);
     });
-    el('div', `cell${d.wins ? '' : ' lock'}`, grid, `<img alt="" src="${pics.land(5)}"><span>${d.wins ? THEMES[5]!.name : '？？？'}</span><em>おまつり ${d.wins}かい</em>`);
+    el('div', `cell${d.wins ? '' : ' lock'}`, grid, `<img alt="" src="${pics.land(5)}"><span>${d.wins ? THEMES[5]!.name : '？？？'}</span><em>${parts(`おまつり ${d.wins}かい`)}</em>`);
     const n = d.stamps.length;
     this.note(`<div>きょうの しま スタンプ ${n}こ</div><div class="stamps">${d.stamps.slice(-9).map((s) => `<i>${Number(s.slice(5, 7))}/${Number(s.slice(8))}</i>`).join('') || '<span>きょうの しまを さいごまで あそぶと もらえる</span>'}</div>`);
   }

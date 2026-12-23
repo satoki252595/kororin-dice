@@ -17,15 +17,15 @@ const ARMED = 700;
 const frames = (page: Page): Promise<unknown> => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 /** Drag a die from the tray to a cell: it floats 56 px above the finger. */
-async function flick(page: Page, slot: number, cell: number): Promise<State> {
+async function flick(page: Page, slot: number, cell: number): Promise<State & { pill: string }> {
   const [h, c] = await run(page, (d, [s, i]) => [d.handAt(s!), d.cellAt(i!)] as const, [slot, cell]);
   await page.mouse.move(h.x, h.y);
   await page.mouse.down();
   await page.mouse.move(c.x, Math.min(c.y + 56, h.y - 20), { steps: 5 });
   await frames(page); // the preview is drawn with the next frame
-  const aimed = await state(page);
+  const aimed = await state(page), pill = await page.locator('.k-sum').textContent();
   await page.mouse.up();
-  return aimed;
+  return { ...aimed, pill: pill!.split('→ ')[1] ?? '' };
 }
 
 test('a first visit: the thumb shows how, a flick throws, and the result is what the preview said', async ({ page }) => {
@@ -42,6 +42,7 @@ test('a first visit: the thumb shows how, a flick throws, and the result is what
   const after = await state(page);
   expect(after.cmds).toBe(1);
   expect(after.reached).toBe(aimed.ui.guess);
+  expect(aimed.pill).toBe(after.reached.toLocaleString('en-US'));
   // the picture catches up with the rules
   await expect.poll(async () => { const s = await state(page); return s.phase === 'play' && !s.rolling ? JSON.stringify(s.shown) === JSON.stringify(s.board) : s.phase === 'gift'; }, { timeout: 12_000 }).toBe(true);
   expect(problems()).toEqual([]);
@@ -283,7 +284,8 @@ test('the first run explains the one rule; long chains are ringed', async ({ pag
   await open(page);
   await startGame(page);
   await run(page, (d) => { d.freeze(true); d.lesson(5); d.step(110); }, 0);
-  await expect(page.getByText('なげると まわりが 1つ すすむ')).toBeVisible();
+  await expect(page.getByText('なげると まわりが つぎの こに かわる')).toBeVisible();
+  await expect(page.locator('.k-orderbar .k-order img')).toHaveCount(6); // from the start of the island
   const s = await state(page);
   expect(s.strong.length).toBeGreaterThan(0);
   expect(s.strong.length).toBeLessThan(s.lit.length);
@@ -297,7 +299,7 @@ test('the first run explains the one rule; long chains are ringed', async ({ pag
     }
     return [...seen].join('|');
   }, 0);
-  expect(words).toMatch(/にん そろった！/);
+  expect(words).toMatch(/ひき そろった！/);
   await expect(page.locator('.k-orderbar .k-order img')).toHaveCount(6);
 });
 
@@ -335,6 +337,7 @@ test('without WebGL the page says so', async ({ page }) => {
   await page.goto('./');
   await expect(page.getByText('この ブラウザでは あそべません')).toBeVisible();
   await expect(page.getByRole('button', { name: 'もういちど よみこむ' })).toBeVisible();
+  await expect(page.locator('#boot')).toHaveCount(0);
 });
 
 test('the bloom never takes longer than three seconds, a tap hurries it, and the next throw can be aimed during a chain', async ({ page }) => {

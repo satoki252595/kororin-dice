@@ -13,16 +13,20 @@ const KINDS = ['ice', 'mush', 'stick', 'wheel', 'cloud', 'candy', 'rock'] as con
 export type PieceKind = (typeof KINDS)[number];
 
 const hex = (r: number, h: number): Geo => new THREE.CylinderGeometry(r, r * 1.04, h, 6);
-const crystal = (h: number): Geo => new THREE.ConeGeometry(0.055, h, 5);
+/** A blue shaft with a white point. */
+const crystal = (x: number, z: number, h: number, r: number, lean: number): Geo[] => {
+  const tip = r * 1.9, at = (y: number): [number, number, number] => [x - Math.sin(lean) * y, 0.05 + Math.cos(lean) * y, z];
+  return [part(new THREE.CylinderGeometry(r, r * 0.8, h, 6), '#2f9dff', at(h / 2), [0, 0.5, lean]), part(new THREE.ConeGeometry(r, tip, 6), '#ffffff', at(h + tip / 2), [0, 0.5, lean])];
+};
 
 /** [solid parts, outline colour, outline width] */
 function parts(kind: PieceKind): [Geo[], string, number] {
   switch (kind) {
     case 'ice': {
-      const out = [part(hex(0.57, 0.07), '#ffffff', [0, 0.035, 0], [0, 0, 0]), part(hex(0.5, 0.03), '#a5e6ff', [0, 0.065, 0])];
-      // crystals at the front corners, beside the feet: they are seen under every creature
-      for (const [x, z, h, lean] of [[-0.47, 0.3, 0.3, 0.3], [-0.37, 0.42, 0.19, 0.15], [0.47, 0.3, 0.26, -0.3], [0.36, 0.43, 0.17, -0.15]] as const) out.push(part(crystal(h), '#d9f6ff', [x, 0.05 + h / 2, z], [0.12, 0, lean]));
-      return [out, '#3f8fd6', 0.02];
+      const out = [part(hex(0.62, 0.07), '#3d9df2', [0, 0.035, 0], [0, 0, 0]), part(hex(0.51, 0.03), '#bdeeff', [0, 0.065, 0])];
+      // crystals between the creatures, as high as their eyes, and small ones at the feet: beside the face, never on it
+      for (const [x, z, h, r, lean] of [[-0.52, 0.3, 0.52, 0.13, 0.08], [-0.42, 0.47, 0.24, 0.1, 0.3], [0.52, 0.3, 0.42, 0.13, -0.08], [0.42, 0.47, 0.2, 0.1, -0.3]] as const) out.push(...crystal(x, z, h, r, lean));
+      return [out, '#1c63bd', 0.024];
     }
     case 'mush': {
       const cap = new THREE.SphereGeometry(0.46, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -57,7 +61,7 @@ function parts(kind: PieceKind): [Geo[], string, number] {
       return [out, '#5a86c8', 0.022];
     }
     case 'candy': {
-      const out = [part(cyl(0.55, 0.56, 0.07, 28), '#ffffff', [0, 0.035, 0])], colors = ['#ff6fae', '#ffd632', '#6fe0b0'];
+      const out = [part(cyl(0.61, 0.62, 0.07, 28), '#e8327f', [0, 0.035, 0])], colors = ['#ff6fae', '#ffd632', '#6fe0b0'];
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2, g = new THREE.RingGeometry(0.1, 0.52, 4, 3, a, Math.PI / 6);
         // a swirl: the further out, the more it is turned
@@ -68,7 +72,14 @@ function parts(kind: PieceKind): [Geo[], string, number] {
         }
         out.push(part(g, i % 2 ? '#fffaf0' : colors[(i / 2) % 3]!, [0, 0.075, 0], [-Math.PI / 2, 0, 0]));
       }
-      return [out, '#b0427a', 0.02];
+      // a lollipop on one side, a wrapped sweet on the other: between the creatures, beside their faces
+      out.push(part(cyl(0.022, 0.022, 0.5, 8), '#ffffff', [0.5, 0.3, 0.2]));
+      const pop: [number, number, number] = [0.53, 0.62, 0.24];
+      out.push(part(cyl(0.17, 0.17, 0.07, 20), '#ff4f9a', pop, [Math.PI / 2 - 0.5, 0, 0]));
+      for (const [i, c] of ['#fff6a0', '#fffaf0', '#8ff0d0'].entries()) out.push(part(new THREE.CylinderGeometry(0.15, 0.15, 0.085, 6, 1, false, i * 2.094, 0.95), c, pop, [Math.PI / 2 - 0.5, 0, 0]));
+      out.push(part(sph(0.11, 14, 10), '#ffc21f', [-0.5, 0.24, 0.32]));
+      for (const d of [-1, 1]) out.push(part(new THREE.ConeGeometry(0.075, 0.13, 10), '#ff8d2e', [-0.5, 0.24 + d * 0.15, 0.32], [0, 0, d > 0 ? Math.PI : 0]));
+      return [out, '#8f1550', 0.024];
     }
     case 'rock': {
       const out = [part(new THREE.IcosahedronGeometry(0.36, 1), '#a9adb8', [0, 0.24, 0], [0.3, 0.4, 0], [1.05, 0.82, 0.95]), part(new THREE.IcosahedronGeometry(0.17, 1), '#c2c6cf', [0.24, 0.12, 0.2], [0, 1, 0], [1, 0.8, 1])];

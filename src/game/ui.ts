@@ -264,9 +264,11 @@ export class Ui {
   /** What the aimed throw would do: the new totals (not for the King) and one line in words. */
   setGuess(t: Totals | null, line: string | null = null): void {
     this.guess = t;
-    this.plate = line;
+    this.plate = t && line !== null ? `${line} → ${full(t.bank * t.sum)}` : line;
   }
   private plate: string | null = null;
+  /** Page width for which the line under the bar was fitted. */
+  private sumFor = 0;
   /** What stands in the line under the bar when nothing else does (the first lesson). */
   setNote(html: string | null): void {
     this.note = html;
@@ -492,13 +494,13 @@ export class Ui {
     this.sheet = null;
     for (const e of this.around) e.remove();
     this.around = [];
-    this.newItems = [];
   }
   /** What stands around the result card. */
   private around: HTMLElement[] = [];
-  private newItems: string[] = [];
-  private itemPill: HTMLElement | null = null;
-  private itemT = 0;
+  /** The picture is ready: now the button has something to show. */
+  shareReady(): void {
+    this.sheet?.querySelector('.wait')?.classList.remove('wait');
+  }
   get sheetTop(): number {
     return this.sheet?.offsetTop ?? this.H;
   }
@@ -527,7 +529,7 @@ export class Ui {
     this.openSheet(
       `<div class="head">${o.win ? 'おうさまの おまつり！' : 'おうさまも にっこり！'}<span class="stars">${stars(o.cleared)}</span></div><div class="big">${spoken(o.score)}</div>` +
         `<div class="best${out.isBest && o.score > 0 ? ' new' : ''}">${best}${out.stamp ? '<i>スタンプ +1</i>' : ''}</div>${near}<div class="team">${team}</div>${out.next ? this.nextRow(out.next) : ''}`,
-      [{ cls: 'k-btn blue', html: 'みせる', run: () => this.hooks.share() }, { cls: 'k-btn pink wide', html: 'もういちど', run: () => this.hooks.again() }],
+      [{ cls: 'k-btn blue wait', html: 'みせる', run: () => this.hooks.share() }, { cls: 'k-btn pink wide', html: 'もういちど', run: () => this.hooks.again() }],
     );
     const big = this.sheet!.querySelector<HTMLElement>('.big')!;
     if (big.scrollWidth > big.clientWidth) big.style.fontSize = `${Math.floor((36 * big.clientWidth) / big.scrollWidth) - 1}px`;
@@ -535,12 +537,12 @@ export class Ui {
       if (armed(e)) this.hooks.home();
     }), armed = this.arm(home);
     this.around.push(home);
-    if (out.items.length) {
-      this.itemPill = el('div', 'k-newitem', this.root);
-      this.itemPill.style.bottom = `${this.H - this.sheetTop + 12}px`;
-      this.around.push(this.itemPill);
-      this.newItems = [...out.items];
-      this.itemT = 0;
+    const [item] = out.items, many = out.items.length;
+    if (item) {
+      // one pill, whatever was won: everything else is in the picture book
+      const pill = el('div', `k-newitem${many > 1 ? ' many' : ' k-in'}`, this.root, many > 1 ? `きせかえ ${many}こ！ ずかんで きせてね` : `<img alt="" src="${this.pics.item(0, item)}">あたらしい！ ${itemName(item)}`);
+      pill.style.bottom = `${this.H - this.sheetTop + 12}px`;
+      this.around.push(pill);
     }
     this.hooks.resultShown(o);
   }
@@ -555,20 +557,24 @@ export class Ui {
       this.shown = Math.abs(d) <= Math.abs(step) ? this.real : this.shown + step;
     }
     const g = this.guess, guessed = g ? g.bank * g.sum : 0;
-    const big = g ? full(guessed) : full(this.shown);
+    // the big number is always the real one; what the throw would make of it stands in the pill
+    const big = full(this.shown);
     this.text(this.score, big);
-    this.score.classList.toggle('guess', !!g);
-    this.score.classList.toggle('win', !!g && guessed >= this.goal);
-    this.score.classList.toggle('met', !g && this.customLine === null && this.shown >= this.goal);
-    const push = g ? 1.06 : 1 + clamp((this.real - this.shown) / (this.real + 1), 0, 1) * 0.24, fit = Math.min(1, (this.W - 24) / (big.length * 25));
+    this.score.classList.toggle('met', this.customLine === null && this.shown >= this.goal);
+    const push = 1 + clamp((this.real - this.shown) / (this.real + 1), 0, 1) * 0.24, fit = Math.min(1, (this.W - 24) / (big.length * 25));
     this.style(this.score, `scale(${(push * fit).toFixed(3)})`);
     const share = clamp(this.shown / this.goal, 0, 1);
     this.style(this.fill, `scaleX(${share.toFixed(3)})`);
     this.style(this.ghost, `scaleX(${(g ? clamp(guessed / this.goal, 0, 1) : 0).toFixed(3)})`);
-    this.bar.classList.toggle('full', share >= 1 || (!!g && guessed >= this.goal));
-    const t = g ?? this.now;
+    this.bar.classList.toggle('full', share >= 1);
+    const t = this.now, line = this.plate ?? this.customLine ?? this.note ?? `てん ${full(t.bank)} × <em>✿</em>${t.sum}`;
     this.sum.classList.toggle('plate', this.plate !== null);
-    this.html(this.sum, this.plate ?? this.customLine ?? this.note ?? `てん ${full(t.bank)} × <em>✿</em>${t.sum}`);
+    this.sum.classList.toggle('win', !!g && guessed >= this.goal);
+    if (this.last.get(this.sum) !== line || this.sumFor !== this.W) {
+      this.html(this.sum, line);
+      this.sumFor = this.W;
+      this.sum.style.transform = `translateX(-50%) scale(${Math.min(1, (this.W - 12) / this.sum.offsetWidth).toFixed(3)})`;
+    }
 
     if (this.word) {
       this.word.age += dt;
@@ -578,15 +584,6 @@ export class Ui {
         if (n) this.showWord(n);
         else this.shoutEl.classList.add('off');
       } else this.poseWord();
-    }
-    // new accessories, one after the other; the last one stays
-    if (this.newItems.length && this.itemPill && (this.itemT -= dt) <= 0) {
-      const id = this.newItems.shift()!;
-      this.itemT = 1.4;
-      this.itemPill.innerHTML = `<img alt="" src="${this.pics.item(0, id)}">あたらしい！ ${itemName(id)}`;
-      this.itemPill.classList.remove('k-in');
-      void this.itemPill.offsetWidth;
-      this.itemPill.classList.add('k-in');
     }
     const p = this.plus;
     if (p.age < 0.8) {

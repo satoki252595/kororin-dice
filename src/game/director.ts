@@ -5,7 +5,7 @@
  */
 import { JOY, SAD, SPECIES } from '../art/cast';
 import { KING_THEME, THEMES } from '../art/world';
-import { bloomOf, canPlace, CFG, EMPTY, contextOf, createRun, FLOWER, KING_AREA, KING_SMALL, LEADERS, lv, N, NB, netMoves, openAt, popSpots, ROCK, RULES, simulate, teamIdOf, teamMult, TWISTS, rng } from '../sim/core';
+import { bloomOf, canPlace, CFG, EMPTY, contextOf, createRun, FLOWER, KING_AREA, KING_SMALL, LEADERS, lv, N, NB, netMoves, openAt, popSpots, ROCK, RULES, simulate, teamIdOf, teamMult, TWISTS, rng, STAKES } from '../sim/core';
 import type { TwistId } from '../sim/ext-data';
 import type { Command, GameEvent, Gifts, Island, Run, RunState, Wave } from '../sim/types';
 import { beforePop, kitten, lastOf, onLand, withPop } from './gags';
@@ -282,7 +282,9 @@ export class Director {
         view.thump(0, 0, 0.8);
         if (isl.twist) ui.shout(TWISTS[isl.twist.id].words, { size: 32, tone: 'gold', life: 1.7, tilt: -3 });
         else ui.shout(view.themeName, { size: 36, tone: 'gold', life: 0.9 });
-        ui.shout(`${SPECIES[isl.star]!.name}が ${this.starVal}ばい！`, { size: 32, tone: 'white', life: 1, wait: true });
+        ui.shout(`ほしは ${SPECIES[isl.star]!.name}！ ${this.starVal}ばい！`, { size: 32, tone: 'white', life: 1, wait: true });
+        // the newest rule of the flag, once per run
+        if (this.plan.stake && !S.island && !this.cmds.length) ui.shout(`はた ${this.plan.stake}：${STAKES[this.plan.stake - 1]!.words}`, { size: 30, tone: 'pink', life: 1.7, tilt: -3, wait: true });
         this.port.sfx('land', { gain: 0.7 });
       });
       if (S.leader === 'nyan') view.later(wait + 0.8, () => this.work('lead'));
@@ -308,12 +310,12 @@ export class Director {
   }
   /**
    * The first island of the very first run says how the dice work: one line before the first
-   * throw, then who comes after whom, in the empty shelf, where it covers nobody.
+   * throw, and who comes after whom, in the empty shelf, where it covers nobody.
    */
   private lesson(): void {
     const on = this.teach && this.S.island === 0 && !this.S.isl.king;
-    this.ui.setNote(on && !this.cmds.length ? 'なげると まわりが 1つ すすむ' : null);
-    this.ui.setOrder(on && this.cmds.length > 0);
+    this.ui.setNote(on && !this.cmds.length ? 'なげると まわりが つぎの こに かわる' : null);
+    this.ui.setOrder(on);
   }
   private get starVal(): number {
     return (this.S.cfg ?? CFG).starVal;
@@ -537,7 +539,7 @@ export class Director {
       if (first) {
         view.later(d, () => {
           view.family = { cells: first.popped.map((p) => p.i), until: view.T + 0.95 };
-          this.ui.shout(`${Math.max(...first.sizes)}にん そろった！`, { size: 36, tone: 'pink', life: 0.95 });
+          this.ui.shout(`${Math.max(...first.sizes)}ひき そろった！`, { size: 36, tone: 'pink', life: 0.95 });
           this.port.sfx('aimhit', { step: 4 });
         });
         d += 0.85;
@@ -896,7 +898,7 @@ export class Director {
     ui.showGifts(S.offer, S.order, {
       ...(this.hooks.knows('pair') ? {} : { tip: 'おなじ なかま 2まいで てん ぜんぶ 2ばい！' }),
       head: 'おくりものを ひとつ！',
-      next: toKing ? 'つぎは おうさま じま！' : next === null ? 'つぎは しまを えらぶよ' : `つぎの めあて ${goalText(this.goalAt(this.plan.force as TwistId | null))}`,
+      next: toKing ? 'つぎは おうさまじま！' : next === null ? 'つぎは しまを えらぶよ' : `つぎの めあて ${goalText(this.goalAt(this.plan.force as TwistId | null))}`,
     });
     this.prepare(next);
   }

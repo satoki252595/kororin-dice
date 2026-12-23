@@ -10,8 +10,10 @@ import { GiftArt } from './giftart';
 import { full, giftText, spoken } from './gifts';
 import { Home, type Start } from './home';
 import { Pics } from './pics';
-import { type Daily, dailyOf, finishRun, freshSave, leaderName, migrations, plainPlan, type Progress, repair, type RunPlan, type SaveData, seasonOf } from './progress';
-import { drawShot, Share, type Shot } from './share';
+import { type Daily, dailyOf, finishRun, freshSave, leaderName, migrations, plainPlan, type Progress, repair, type RunPlan, type SaveData, seasonOf, unlock } from './progress';
+import { stars } from './dom';
+import { Share } from './share';
+import { CAST_PX, KING_PX, type Raw, type Shot } from './shot';
 import { type ResultCard, Ui } from './ui';
 import { View } from './view';
 
@@ -61,7 +63,7 @@ class Kororin implements Game {
     this.view = new View(app.viewport.canvas, app.repaints, filmSource());
     this.art = new GiftArt(this.view.portraits);
     this.pics = new Pics(this.view);
-    this.share = new Share(app.viewport.root);
+    this.share = new Share(app.viewport.root, () => this.ui.shareReady());
     this.ui = new Ui(app.viewport.root, this.art, this.pics, {
       pick: (i) => void this.show.act({ type: 'gift', i }),
       isle: (i) => void this.show.act({ type: 'isle', i }),
@@ -178,8 +180,7 @@ class Kororin implements Game {
   makeHome(): Home | null {
     const { save } = this.app, { data } = save;
     if (!data.done) return null;
-    // an island of another day cannot be finished any more
-    if (data.dayRun && data.dayRun.day !== this.daily().day) data.dayRun = null;
+    this.earn();
     this.home = new Home({
       save: data, pics: this.pics, today: () => this.daily(), write: () => void save.write(), book: () => this.openBook(),
       play: (how) => {
@@ -220,8 +221,14 @@ class Kororin implements Game {
     if (h) this.app.viewport.root.append(h.el);
     else this.play('new'); // nothing to choose yet
   }
+  /** What was earned in a run that is not over, or by an older version, is owned before anybody looks. */
+  private earn(): void {
+    const { save } = this.app;
+    if (unlock(save.data).length) save.write();
+  }
   openBook(tab: Tab = 'wear'): void {
     const { save } = this.app;
+    this.earn();
     this.book?.el.remove();
     this.book = new Book({
       save: save.data, pics: this.pics, icon: (id) => this.art.icon(id),
@@ -240,12 +247,21 @@ class Kororin implements Game {
   private shot(o: ResultCard): Shot {
     const { plan, S } = this.show, first = this.view.king?.v ?? S.isl.star;
     const lead = plan.leader ? leaderName(plan.leader) : null;
-    return { title: GAME.title, line: plan.day ? `${Number(plan.day.slice(5, 7))}がつ ${Number(plan.day.slice(8))}にちの しま` : plan.stake ? `はた ${plan.stake}の しま` : 'わたしの しま', score: spoken(o.score), cleared: o.cleared, king: Math.max(0, first), leader: lead };
+    return { title: GAME.title, line: plan.day ? `${Number(plan.day.slice(5, 7))}がつ ${Number(plan.day.slice(8))}にちの しま` : plan.stake ? `はた ${plan.stake}の しま` : 'わたしの しま', score: spoken(o.score), stars: stars(o.cleared), king: Math.max(0, first), leader: lead };
   }
   private photo(o: ResultCard): void {
     this.share.clear();
-    // after the card has come up, so nobody sees the short stop
-    this.view.later(0.7, () => this.share.prepare(drawShot(this.view, this.shot(o))));
+    // the card has come up; the two sheets are taken in two frames, and the rest is done beside the page
+    const shot = this.shot(o);
+    let king: Promise<Raw>;
+    this.view.later(0.4, () => (king = this.kingHead(shot.king)));
+    this.view.later(0.5, () => this.share.prepare(shot, king, this.castHeads(shot.king)));
+  }
+  private kingHead(v: number): Promise<Raw> {
+    return this.view.headsLater([{ v, crown: true }], 1, KING_PX);
+  }
+  private castHeads(king: number): Promise<Raw> {
+    return this.view.headsLater([0, 1, 2, 3, 4, 5].filter((v) => v !== king).map((v) => ({ v })), 5, CAST_PX);
   }
   private newSeed(): number {
     return (Date.now() % 1_000_000) + 1; // outside the sim the clock may be used
@@ -337,7 +353,10 @@ class Kororin implements Game {
       this.view.wardrobe.on = this.app.save.data.wear;
       this.app.save.write();
     },
-    photo: (o: Partial<Shot> = {}) => drawShot(this.view, { title: GAME.title, line: 'わたしの しま', score: spoken(252_870_000), cleared: 5, king: 1, leader: 'うさ', ...o }).toDataURL(),
+    photo: (o: Partial<Shot> = {}) => {
+      const shot: Shot = { title: GAME.title, line: 'わたしの しま', score: spoken(252_870_000), stars: stars(5), king: 1, leader: 'うさ', ...o };
+      return this.share.picture(shot, this.kingHead(shot.king), this.castHeads(shot.king));
+    },
     sharing: () => this.share.ready,
     /** What stands on a cell in the picture. */
     ent: (cell: number) => structuredClone({ v: this.view.board[cell]?.v, act: this.view.board[cell]?.act?.type }),
@@ -599,7 +618,7 @@ function pauseScreen(app: App<SaveData>): HTMLElement {
   }
   const how = document.createElement('div');
   how.className = 'how';
-  how.innerHTML = `<h3>あそびかた</h3>${g.orderStrip()}<div>どうぶつを なげると まわりが 1つ すすむ</div><div>おなじ こが 3にん つながると はじける</div><div>はなの そばで はじけると はなが そだつ</div>`;
+  how.innerHTML = `<h3>あそびかた</h3>${g.orderStrip()}<div>どうぶつを なげると まわりが つぎの こに かわる</div><div>おなじ こが 3びき つながると はじける</div><div>はなの そばで はじけると はなが そだつ</div>`;
   box.append(how);
   const row = document.createElement('div');
   row.className = 'row';
@@ -654,9 +673,12 @@ function pauseScreen(app: App<SaveData>): HTMLElement {
   return box;
 }
 
+const booting = document.getElementById('boot');
 try {
   boot();
+  booting?.remove();
 } catch (e) {
+  booting?.remove();
   if (document.createElement('canvas').getContext('webgl2')) throw e;
   cannotPlay();
 }

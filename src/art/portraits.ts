@@ -4,6 +4,7 @@
  * without the GPU.
  */
 import * as THREE from 'three';
+import { type Raw, upright } from '../game/shot';
 import type { Repaints } from '../shell';
 import { CreatureField, Crowns, DIE, encode, poseMatrix, SPECIES } from './cast';
 import { FlowerField } from './flowers';
@@ -123,8 +124,8 @@ function shoot(renderer: THREE.WebGLRenderer, W: number, H: number): Uint8Clampe
   return out;
 }
 
-/** Draw a scene off the screen on nothing, and give its pixels: top row first, straight alpha. */
-export function readPicture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, W: number, H: number): Uint8ClampedArray<ArrayBuffer> {
+/** Draw a scene off the screen on nothing. `read` takes the pixels; whoever has them disposes of the target. */
+function offScreen<T>(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, W: number, H: number, read: (rt: THREE.WebGLRenderTarget) => T): T {
   const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
   const oldTarget = renderer.getRenderTarget(), oldAlpha = renderer.getClearAlpha(), oldColor = renderer.getClearColor(new THREE.Color());
   encode.value = 1;
@@ -132,23 +133,34 @@ export function readPicture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, c
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
   renderer.render(scene, cam);
-  const raw = new Uint8Array(W * H * 4);
-  renderer.readRenderTargetPixels(rt, 0, 0, W, H, raw);
+  const out = read(rt);
   encode.value = 0;
   renderer.setRenderTarget(oldTarget);
   renderer.setClearColor(oldColor, oldAlpha);
-  rt.dispose();
-  // bottom row first and premultiplied, to top row first and straight
-  const out = new Uint8ClampedArray(W * H * 4);
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const i = ((H - 1 - y) * W + x) * 4, o = (y * W + x) * 4, a = raw[i + 3]!;
-      const k = a ? 255 / a : 0;
-      out[o] = raw[i]! * k;
-      out[o + 1] = raw[i + 1]! * k;
-      out[o + 2] = raw[i + 2]! * k;
-      out[o + 3] = a;
-    }
-  }
   return out;
+}
+/** The pixels at once: top row first, straight alpha. The page waits for the GPU. */
+export function readPicture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, w: number, h: number): Uint8ClampedArray<ArrayBuffer> {
+  const px = new Uint8Array(w * h * 4);
+  offScreen(renderer, scene, cam, w, h, (rt) => {
+    renderer.readRenderTargetPixels(rt, 0, 0, w, h, px);
+    rt.dispose();
+  });
+  return upright({ px, w, h });
+}
+/** The pixels when the GPU is done with them, without a frame that waits. */
+export async function takePicture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, w: number, h: number): Promise<Raw> {
+  const px = new Uint8Array(w * h * 4);
+  const [rt, done] = offScreen(renderer, scene, cam, w, h, (t) => {
+    const read = renderer.readRenderTargetPixelsAsync(t, 0, 0, w, h, px), gl = renderer.getContext() as WebGL2RenderingContext;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); // else a `readPicture` in the meantime would fail
+    return [t, read] as const;
+  });
+  try {
+    await done;
+  } catch {
+    renderer.readRenderTargetPixels(rt, 0, 0, w, h, px);
+  }
+  rt.dispose();
+  return { px, w, h };
 }

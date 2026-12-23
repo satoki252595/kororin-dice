@@ -17,7 +17,7 @@ export const TWISTS: Record<TwistId, TwistDef> = {
   wheel: { id: 'wheel', theme: 'さくら', name: 'かざぐるま', words: 'なげると かざぐるまが まわる', n: 2, goal: [0.91, 0.86, 0.94, 0.95] },
   cloud: { id: 'cloud', theme: 'みなみ', name: 'かぜぐも', words: 'くもの れつが ひとつ ながれる', n: 1, goal: [1.23, 1.14, 1.11, 1.18] },
   ice: { id: 'ice', theme: 'ゆき', name: 'こおり', words: 'こおりの こは まわらない', n: 7, goal: [0.95, 0.86, 0.86, 0.92] },
-  candy: { id: 'candy', theme: 'おかし', name: 'にじあめ', words: 'あめに なげると にじいろ', n: 8, goal: [1.06, 1.1, 1.04, 1.15] },
+  candy: { id: 'candy', theme: 'おかし', name: 'にじあめ', words: 'あめに なげると その こは にじいろ', n: 8, goal: [1.06, 1.1, 1.04, 1.15] },
 };
 
 export interface LeaderDef {

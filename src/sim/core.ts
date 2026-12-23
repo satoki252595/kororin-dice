@@ -121,7 +121,7 @@ G('t0', `なげる かず +${CFG.more}`, 2, 'throw');
 G('t1', `れんさ ${CFG.chain}ばい`, 2, 'throw');
 G('t2', `5こ いじょう ${CFG.family}ばい`, 2, 'throw');
 G('t3', `1かいめの なげ ${CFG.first}ばい`, 2, 'throw');
-G('t4', 'なげた こは 3にんぶん', 1, 'throw');
+G('t4', 'なげた こは 3びきぶん', 1, 'throw');
 G('t5', `てん いつも ${CFG.always}ばい`, 2, 'throw');
 export const GIFT: Record<string, GiftDef> = Object.fromEntries(GIFTS.map((g) => [g.id, g]));
 
