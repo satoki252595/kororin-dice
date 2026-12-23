@@ -201,9 +201,10 @@ test('drags that start in the 16 px side bands are left to the browser', async (
 test('painted canvases that WebKit emptied paint themselves again', async ({ page }) => {
   await open(page);
   await startGame(page);
-  const n = await page.evaluate(() => window.__dbg!.blank());
+  // in one go: a look that is due may repair them at any moment
+  const { n, lost } = await page.evaluate(() => ({ n: window.__dbg!.blank(), lost: (window.__dbg!.shell() as { lostCanvases: string[] }).lostCanvases.length }));
   expect(n).toBeGreaterThan(0);
-  expect((await shell(page)).lostCanvases).toHaveLength(n);
+  expect(lost).toBe(n);
   await expect.poll(async () => (await shell(page)).lostCanvases, { timeout: 12_000 }).toEqual([]);
   expect((await shell(page)).heals).toBe(n);
 });
