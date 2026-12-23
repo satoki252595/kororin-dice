@@ -1040,7 +1040,7 @@ export class Director {
       this.bank = 0;
       let d = 0.72;
       // after a lost island the waves come close together: the whole show takes about 4 s
-      const most = S.lost ? 1.5 / Math.max(1, waves.length) : 9;
+      const most = S.lost ? 1.1 / Math.max(1, waves.length) : 9;
       const board = t.after.slice();
       for (const w of waves) {
         view.later(d, () => {
