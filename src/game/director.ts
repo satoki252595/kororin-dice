@@ -620,6 +620,7 @@ export class Director {
     this.rate = 1;
     view.handOn = true;
     this.heat(true);
+    ui.clearWords();
     ui.shout('はな ひらけ！', { size: 38, tone: 'pink', life: 0.9 });
     port.sfx('bloom');
     // the big number was counted during play: it stands, and only its line says where it comes from

@@ -15,7 +15,7 @@ Run from the repository root. Prefix long commands with `nice -n 10`; at most 4 
    `.scratch/shots/<engine>/sheet.png`. New scenes go into `tools/scenes.mjs`.
    One picture of the key moments: `node tools/sheet.mjs --to=.scratch/sheet.png`.
    After a change of the numbers in `CFG` (`src/sim/core.ts`): `node tools/bots/tune.mjs`, then
-   `npm run bots`; every theme stays 10 points above random cards.
+   `npm run bots`. If a run can come out differently, raise `RULES` there: older saved runs are dropped.
 4. After a change in `tools/audio/`: `npm run audio` (or `npm run audio -- sfx`), then
    `npm run audio:check && npm run audio:proof`. Commit `public/audio/` and
    `src/audio/manifest.json` together. The numbers do not replace listening.

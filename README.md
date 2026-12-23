@@ -1,8 +1,8 @@
 # はなころダイス (kororin-dice)
 
-A turn-based team builder for phones on bright floating 3D islands (three.js 0.170.0): flick a die
+A turn-based team builder for phones on bright floating 3D islands (three.js 0.170.0): drag a die
 creature onto the island, its neighbours roll on, families of three pop, flowers multiply the
-points. Six animals are six ways to play; the giant King ends every run.
+points. Every animal with two gift cards doubles all points once; the giant King ends every run.
 
 | Where | What |
 |---|---|
@@ -29,13 +29,18 @@ npm run build && npm run serve     # production build on http://localhost:8080
 | `npm run bots`, `npm run bots:selftest` | bot games against `tools/bots/gates.json` |
 | `node tools/bots/tune.mjs --set='{"near":6}'` | win rate of the six themes under changed numbers |
 | `npm run shots` | labelled screenshots (`tools/scenes.mjs`) into `.scratch/shots/` |
-| `npm run frametime` | frame times with a slowed CPU |
+| `npm run frametime -- --screen=king\|gift\|choose` | frame times of one screen (Chromium: with a slowed CPU) |
 | `npm run audio`, `audio:check`, `audio:proof` | render the sound, check the files, measure the mix |
 | `npm run icons`, `npm run licenses` | icons and social card, `LICENSES.md` |
 | `npm run rehearse` | update, offline, broken release, rollback on one origin |
 
 `src/shell/app.ts` wires everything; the game supplies one `Game` object (`src/game/main.ts`).
-Debug: `?dbg=1`, then `__dbg.jump(1..6)`, `.bot(name)`, `.grant([ids])`, `.offer([3 ids])`, `.act(cmd)`, `.state()`.
+Debug: `?dbg=1`, then `__dbg.jump(1..6)`, `.bot(name)`, `.grant([ids])`, `.offer([3 ids])`, `.act(cmd)`, `.state()`,
+`.lesson(seed)` (the very first run). `?dbg=1&film=0|1|2` chooses where the gift cards draw from: the big
+canvas, one bitmap (the game), small canvases; `state().films` and `state().ui.film` tell what happened.
+Cards and sheets take no press that began in their first 0.6 s: scripts must wait, `__dbg.act` need not.
+
+**After a change of the rules raise `RULES` in `src/sim/core.ts`**: a saved run is replayed from its commands.
 Browsers for the tests: `npx playwright install chromium webkit`. Rendering sound needs `ffmpeg`.
 
 Nothing is published: the Pages workflow is manual and switched off. Licences: `LICENSES.md`.

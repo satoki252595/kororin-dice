@@ -308,7 +308,7 @@ export class Ui {
     this.text(this.countEl, count ? `${count}こ！` : '');
     if (count) this.countEl.style.fontSize = `${Math.round(28 + 28 * clamp((count - 3) / 17, 0, 1))}px`;
     this.text(this.chipsEl, text);
-    this.plus = { age: 0, x: clamp(x, 60, this.W - 60), y: clamp(y, this.topZone + 74, this.H - 150) };
+    this.plus = { age: 0, x: clamp(x, 60, this.W - 60), y: clamp(y, this.topZone + (count > 9 ? 100 : 82), this.H - 150) }; // never under the big word
     this.plusEl.classList.remove('off');
   }
   flashNow(a: number): void {

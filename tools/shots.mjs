@@ -34,6 +34,7 @@ try {
             window.__dbg.start(seed, stage);
           }, [s.seed ?? 1, s.stage ?? 1]);
         }
+        else await page.waitForTimeout(500); // the title needs its first pictures
         await s.setup?.(page, size);
         await page.evaluate(() => window.__dbg.freeze(true));
         const file = path.join(out, `${s.label}-${size.name}.png`);
