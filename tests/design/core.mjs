@@ -21,7 +21,7 @@ export function nearestCell(x, y) {
 }
 
 export const F = 6, EMPTY = -1, FLOWER = -2;
-export const SPECIES = ['もも', 'うさ', 'ねこ', 'くま', 'そら', 'ふじ'];
+export const SPECIES = ['ぴよ', 'うさ', 'にゃん', 'ぶう', 'ぱお', 'りゅう'];
 export const BUD_CELLS = [nearestCell(52, TOP + 94), nearestCell(322, TOP + 94), nearestCell(187, TOP + 282), nearestCell(187, TOP)];
 
 export const CFG = {
@@ -38,12 +38,12 @@ export const GIFTS = [];
 const G = (id, name, max, cat, sp = -1) => GIFTS.push({ id, name, max, cat, sp });
 for (let s = 0; s < F; s++) G('pw' + s, SPECIES[s] + 'の てん 5ばい', 2, 'power', s);
 for (let s = 0; s < F; s++) G('mo' + s, SPECIES[s] + 'が よく でる', 2, 'more', s);
-G('p0', 'ももで はなびら', 2, 'self', 0);
+G('p0', 'ぴよで はなびら', 2, 'self', 0);
 G('p1', 'うさの れんさ 10ばい', 2, 'self', 1);
-G('p2', 'ねこ 5ひきで +1なげ', 2, 'self', 2);
-G('p3', 'くまかぞく ぜんぶ 3ばい', 2, 'self', 3);
-G('p4', 'そらで おうさま ぐんぐん', 2, 'self', 4);
-G('p5', 'ふじは まわりも ふじ', 1, 'self', 5);
+G('p2', 'にゃん 5ひきで +1なげ', 2, 'self', 2);
+G('p3', 'ぶうかぞく ぜんぶ 3ばい', 2, 'self', 3);
+G('p4', 'ぱおで おうさま ぐんぐん', 2, 'self', 4);
+G('p5', 'りゅうは まわりも りゅう', 1, 'self', 5);
 G('f0', 'ちいさな はな +1こ', 1, 'flower');
 G('f1', 'はなは 3まいから', 2, 'flower');
 G('f2', 'はなびら 2まいずつ', 1, 'flower');

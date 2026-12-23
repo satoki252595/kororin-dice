@@ -35,7 +35,34 @@ export interface Config {
   base: number;
   pw: number;
   starVal: number;
+  /** Extra draw chance per level of "よく でる". */
   moreP: number;
+  // how strong each gift is, per level
+  chain: number;
+  family: number;
+  first: number;
+  always: number;
+  usaChain: number;
+  hug: number;
+  near: number;
+  piyoPer: number;
+  /** にゃん in one throw that hand over a die. */
+  cats: number;
+  /** Dice the にゃん can hand over per island and level. */
+  catDice: number;
+  /** Dice per level of "なげる かず". */
+  more: number;
+  bigCap: number;
+  smallCap: number;
+  keep: number;
+  /** Each ぱお in the crown makes all later てん grow by this share. */
+  crown: number;
+  /** Each further gift of the largest theme of the team multiplies all てん by this; 1 = off. */
+  team: number;
+  /** The partner card of an offer is one of an owned team, at any of the three places. */
+  mixOffer: boolean;
+  /** A lost run also ends with the King (with a small circle). */
+  kingForAll: boolean;
   noPrime?: boolean;
 }
 
@@ -51,7 +78,11 @@ export interface Island {
   thrown: number;
   extra: number;
   king: boolean;
+  /** The King of a lost run: a circle of 7 cells instead of 19. */
+  small: boolean;
   goal: number;
+  /** Room for one twist per island type (a frozen creature, a cake ...); none exist yet. */
+  twist: string | null;
 }
 
 export interface Bump {
@@ -66,6 +97,8 @@ export interface Wave {
   chips: number;
   petalUp: { n: number; up: number; to: number }[];
   sizes: number[];
+  /** The りゅう whose neighbours turned into りゅう in this wave, or -1. */
+  ryu: number;
 }
 export interface SimResult {
   B: number[];
@@ -79,10 +112,15 @@ export interface SimResult {
   kingUp: number;
   throwMult: number;
   watered: number;
+  /** ぶう families that hugged (gift p3). */
+  hugs: number;
 }
 export interface SimContext {
   gifts: Gifts;
   first?: boolean;
+  /** ぱお that already hopped into the crown. */
+  crowns?: number;
+  cfg?: Config;
 }
 
 export interface HistoryRow {
@@ -118,22 +156,31 @@ export interface RunState {
   win: boolean;
   throwsUsed: number;
   history: HistoryRow[];
+  /** Where the run was lost; the King comes anyway. */
+  lost: { island: number; short: number; goal: number; total: number } | null;
+}
+
+export interface RunOptions {
+  seed?: number;
+  cfg?: Config;
+  /** Gifts owned from the start (starting teams, a later round). */
+  team?: readonly string[];
 }
 
 export type Command = { type: 'throw'; slot: number; cell: number } | { type: 'gift'; i: number };
 
 export type GameEvent =
-  | { t: 'island'; king?: boolean; n?: number }
+  | { t: 'island'; king?: boolean; small?: boolean; n?: number }
   | { t: 'throw'; cell: number; v: number; king: boolean; slot: number; bumped: Bump[]; after: number[] }
   | ({ t: 'wave' } & Wave)
-  | { t: 'result'; chips: number; pops: number; mult: number; waves: number; bank: number; petals: number[]; watered: number }
+  | { t: 'result'; chips: number; pops: number; mult: number; waves: number; bank: number; petals: number[]; watered: number; crowns: number }
   | { t: 'bonus' }
   | { t: 'refill'; cells: number[]; board: number[] }
   | { t: 'bloom'; petals: number[]; bank: number; mult: number; spare: number; reached: number; total: number; goal: number; win: boolean }
   | { t: 'offer'; offer: string[] }
   | { t: 'retry'; hearts: number; short: number }
   | { t: 'king'; base: number; bloom: number; mult: number; total: number }
-  | { t: 'over'; win: boolean; score: number; short?: number; goal?: number; total?: number };
+  | { t: 'over'; win: boolean; score: number; island?: number; short?: number; goal?: number; total?: number };
 
 export interface Run {
   S: RunState;

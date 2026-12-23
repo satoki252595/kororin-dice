@@ -3,14 +3,7 @@ import { SPECIES } from '../art/cast';
 import { FLOWER, GIFT, lv, NB, openAt } from '../sim/core';
 import type { Gifts, Wave } from '../sim/types';
 
-/** The rules core has working names for the animals; the cards use the names of the cast. */
-const CORE_NAMES = ['もも', 'うさ', 'ねこ', 'くま', 'そら', 'ふじ'];
-export const NAMES: readonly string[] = SPECIES.map((s) => s.name);
-
-export function giftText(id: string): string {
-  const g = GIFT[id]!;
-  return g.name.replace(new RegExp(CORE_NAMES.join('|'), 'g'), (w) => NAMES[CORE_NAMES.indexOf(w)]!);
-}
+export const giftText = (id: string): string => GIFT[id]!.name;
 /** The big sign on the icon ("×5", "+1"), read from the text so it can never disagree with it. */
 export function giftSign(id: string): string {
   const t = GIFT[id]!.name;

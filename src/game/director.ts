@@ -5,7 +5,7 @@
  */
 import { JOY, SAD, SPECIES } from '../art/cast';
 import { KING_THEME, THEMES } from '../art/world';
-import { bloomOf, CFG, createRun, EMPTY, FLOWER, KING_AREA, lv, N, openAt, popSpots, simulate } from '../sim/core';
+import { bloomOf, CFG, contextOf, createRun, EMPTY, FLOWER, KING_AREA, lv, N, openAt, popSpots, simulate } from '../sim/core';
 import type { Command, GameEvent, Gifts, Island, Run, RunState, Wave } from '../sim/types';
 import { full, partnerOf, short, workingIn } from './gifts';
 import { clamp } from './layout';
@@ -307,7 +307,7 @@ export class Director {
       const f = this.finish;
       this.finish = null;
       f?.(false);
-      if (o.bloom) view.later(0.25, () => this.playBloom(o.bloom!, ev, o.island));
+      if (o.bloom) view.later(0.12, () => this.playBloom(o.bloom!, ev, o.island));
     });
   }
   private pan(x: number): number {
@@ -467,9 +467,9 @@ export class Director {
     ui.shout('はな ひらけ！', { size: 38, tone: 'pink', life: 0.9 });
     port.sfx('bloom');
     ui.setBig(0, `てん ${full(b.bank)} × <em>✿</em>0`, true);
-    let d = 0.35, sum = 0, step = 0, passed = false;
+    let d = 0.24, sum = 0, step = 0, passed = false;
     b.petals.forEach((count, n) => {
-      const ticks = Math.min(count, 6), each = Math.min(0.075, 0.36 / ticks);
+      const ticks = Math.min(count, 6), each = Math.min(0.06, 0.27 / ticks);
       const base = sum;
       view.later(d, () => {
         const f = view.flowers[n];
@@ -478,7 +478,7 @@ export class Director {
       });
       for (let t = 1; t <= ticks; t++) {
         const at = base + Math.round((count * t) / ticks), s = step++;
-        view.later(d + 0.12 + t * each, () => {
+        view.later(d + 0.08 + t * each, () => {
           ui.setBig(b.bank * at, `てん ${full(b.bank)} × <em>✿</em>${at}`);
           port.sfx('step', { step: Math.min(14, s) });
           if (!passed && b.bank * at >= b.goal && b.win) {
@@ -490,9 +490,9 @@ export class Director {
         });
       }
       sum += count;
-      d += 0.16 + ticks * each;
+      d += 0.1 + ticks * each;
     });
-    d += 0.18;
+    d += 0.12;
     if (!b.win) {
       view.later(d + 0.25, () => this.playMiss(b, ev, island));
       return;
@@ -508,8 +508,8 @@ export class Director {
       for (const [n, f] of view.flowers.entries()) view.later(n * 0.08, () => void (f.joy = 1.4));
     });
     // every die that was not needed goes up as a firework, and the points grow with each
-    d += 0.42;
-    const gap = Math.min(0.2, 0.7 / Math.max(1, b.spare));
+    d += 0.22;
+    const gap = Math.min(0.16, 0.55 / Math.max(1, b.spare));
     for (let k = 1; k <= b.spare; k++) {
       view.later(d + (k - 1) * gap, () => {
         const slot = (k - 1) % 3, v = view.hand[slot]! >= 0 ? view.hand[slot]! : (k * 2) % 6;
@@ -523,9 +523,9 @@ export class Director {
         ui.shout(`×${1 + k}`, { size: 44 + k * 7, tone: 'hot', life: 0.7, tilt: 6 });
       });
     }
-    d += b.spare ? b.spare * gap + 0.5 : 0.35;
+    d += b.spare ? b.spare * gap + 0.4 : 0.35;
     view.later(Math.max(d - 0.5, 0.1), () => view.prepare(this.S.island >= CFG.islands ? KING_THEME : this.S.island));
-    view.later(d + 0.3, () => this.showOffer(false));
+    view.later(d + 0.2, () => this.showOffer(false));
   }
 
   private playMiss(b: Of<'bloom'>, ev: readonly GameEvent[], island: number): void {
@@ -759,7 +759,7 @@ export class Director {
       ui.setGuess(null);
       return;
     }
-    const r = simulate(isl, aim.cell, v, king, { gifts: S.gifts, first: isl.thrown === 0 });
+    const r = simulate(isl, aim.cell, v, king, contextOf(S));
     const pops = new Set(r.waves[0]?.popped.map((p) => p.i) ?? []);
     view.aim = { cell: aim.cell, v, king, known: true, pops, next: r.bumped, petals: r.petals };
     if (!king) ui.setGuess({ bank: isl.bank + r.chips, sum: bloomOf(r.petals) });

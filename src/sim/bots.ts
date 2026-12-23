@@ -5,7 +5,7 @@
  * `playOne` is a pure function of its arguments: the runner spreads games over processes and
  * checks that the split does not change the result.
  */
-import { bloomOf, CELLS, CFG, createRun, FLOWER, GIFT, lv, N, NB, popSpots, rng, simulate } from './core.ts';
+import { bloomOf, CELLS, CFG, contextOf, createRun, FLOWER, GIFT, lv, N, NB, popSpots, rng, simulate, teamIdOf, teamOf } from './core.ts';
 import type { Command, Config, RunState, SimResult } from './types.ts';
 
 export type Metrics = Record<string, number>;
@@ -38,7 +38,7 @@ const nearestOpen = (S: RunState, x: number, y: number): number => {
   return b;
 };
 const dice = (S: RunState): [number, number][] => (S.isl.king ? [[0, S.kingV!]] : S.hand.map((v, i): [number, number] => [i, v]).filter(([i, v]) => S.hand.indexOf(v) === i));
-export const look = (S: RunState, cell: number, v: number): SimResult => simulate(S.isl, cell, v, S.isl.king, { gifts: S.gifts, first: S.isl.thrown === 0 });
+export const look = (S: RunState, cell: number, v: number): SimResult => simulate(S.isl, cell, v, S.isl.king, contextOf(S));
 
 /** Every (die, spot) that pops something: exactly what the page lights. */
 export function litMoves(S: RunState): Move[] {
@@ -87,6 +87,7 @@ const person = (k: number, key?: Key): Hand => (S, r) => {
 const byPops: Key = (x) => x.pops;
 const byPetals: Key = (x) => petalSum(x) * 1000 + x.pops;
 const byChain: Key = (x) => x.waves.length * 1000 + x.pops;
+const byBloom: Key = (x) => x.petals.reduce((a, p) => a * p, 1) * 1000 + x.pops;
 const byStar: Key = (x, _m, S) => popsOf(x, (v) => v === S.isl.star) * 1000 + x.pops;
 
 export const HANDS: Record<string, Hand> = {
@@ -116,6 +117,8 @@ export const HANDS: Record<string, Hand> = {
   firstlit: (S) => litMoves(S)[0]!,
   biggest: (S) => pickBy(S, litMoves(S), byPops),
   petals: (S) => pickBy(S, allMoves(S), byPetals),
+  bloomchase: (S) => pickBy(S, allMoves(S), byBloom),
+  hbloom: person(6, byBloom),
   star: (S) => pickBy(S, litMoves(S), (x) => popsOf(x, (v) => !!(lv(S.gifts, 'pw' + v) || lv(S.gifts, 'mo' + v))) * 1000 + x.pops),
   chain: (S) => pickBy(S, litMoves(S), byChain),
   plan: (S) => best(S),
@@ -172,7 +175,26 @@ function rolloutValue(S: RunState, id: string, k: number): number {
 }
 const PRIOR = ['t5', 'f5', 'f2', 't0', 't4', 'f1', 't2', 't1', 'f0', 't3', 'f3'];
 const top = (a: number[]): number => a.indexOf(Math.max(...a));
+/** Drafting for one theme: the first of the list that is offered, otherwise any card. */
+const themed = (list: (S: RunState) => string[]): Draft => (S, r) => {
+  const wish = list(S);
+  return top(S.offer.map((id) => (wish.includes(id) ? 100 - wish.indexOf(id) : r())));
+};
+/** The species this team leans on: the first species gift taken, else the first one offered. */
+const leans = (S: RunState): number => {
+  const id = S.order.find((o) => GIFT[o]!.sp >= 0) ?? S.offer.find((o) => GIFT[o]!.sp >= 0);
+  return id ? GIFT[id]!.sp : 0;
+};
+export const THEMES: Record<string, (S: RunState) => string[]> = {
+  hoshi: (S) => ['pw' + leans(S), 'mo' + leans(S), 'p' + leans(S), 't5', 't4'],
+  hana: () => ['f5', 'f2', 'f0', 'f6', 'f1', 'f3', 'p0', 'f4', 'pw0', 'mo0'],
+  rensa: () => ['t1', 'p1', 'pw1', 'mo1', 'p5', 't4', 't5'],
+  kazoku: () => ['t2', 'p3', 't4', 'pw3', 'mo3', 't5'],
+  hayawaza: () => ['t3', 't0', 'p2', 'pw2', 'mo2', 't5', 'f1'],
+  ousama: () => ['p4', 'mo4', 'pw4', 't5', 'f2'],
+};
 export const DRAFTS: Record<string, Draft> = {
+  ...Object.fromEntries(Object.entries(THEMES).map(([k, list]) => ['b_' + k, themed(list)])),
   none: () => 0,
   top: () => 0,
   random: (S, r) => Math.floor(r() * S.offer.length),
@@ -184,8 +206,8 @@ export const DRAFTS: Record<string, Draft> = {
     return i >= 0 ? i : top(S.offer.map((id) => Math.max(0, ...(GIFT[id]!.name.match(/\d+/g) ?? ['0']).map(Number))));
   },
   match: (S, r) => {
-    const sp = new Set(S.order.map((id) => GIFT[id]!.sp).filter((s) => s >= 0));
-    return top(S.offer.map((id) => (GIFT[id]!.sp >= 0 && sp.has(GIFT[id]!.sp) ? 6 : 0) + (PRIOR.includes(id) ? 3 - PRIOR.indexOf(id) * 0.2 : 1) + r() * 0.1));
+    const { team } = teamOf(S.gifts);
+    return top(S.offer.map((id) => (teamIdOf(id) === team ? 6 : 0) + (PRIOR.includes(id) ? 3 - PRIOR.indexOf(id) * 0.2 : 1) + r() * 0.1));
   },
   think: (S) => top(S.offer.map((id) => rolloutValue(S, id, 4))),
 };
@@ -224,11 +246,20 @@ export function play(policy: string, seed: number): { S: RunState; first: number
   return { S, first, throws: m };
 }
 
-export const policies: string[] = ['random:random', 'fixed:random', 'biggest:none', 'human:match', 'human:random', 'plan:match', 'plan:random', 'hbig:random'];
+export const policies: string[] = ['human:match', 'human:random', 'human:think', 'plan:think', 'plan:match', 'plan:random', 'lit:random', 'random:random', 'biggest:top', 'hbig:top'];
 
 export function playOne(policy: string, _stage: number, seed: number): Metrics {
   const { S, first, throws } = play(policy, seed);
   const out: Metrics = { score: S.score, win: S.win ? 1 : 0, cleared: S.cleared, first5: first >= 5 ? 1 : 0, throws, kingShare: S.kingScore ? S.kingScore / S.score : 0 };
-  for (let i = 1; i <= CFG.islands; i++) out[`clear${i}`] = S.cleared >= i ? 1 : 0;
+  for (let i = 1; i <= CFG.islands; i++) {
+    out[`clear${i}`] = S.cleared >= i ? 1 : 0;
+    const tries = S.history.filter((h) => h.island === i - 1);
+    if (i <= 3) out[`first${i}`] = tries[0]?.win ? 1 : 0;
+  }
+  // every run ends with the King, also a lost one, and he always scores
+  out.king = (S.kingScore ?? 0) > 0 ? 1 : 0;
+  out.lostKing = S.win ? 0 : (S.kingScore ?? 0);
+  // gift g is in the team of a won run: for "no single gift carries the game"
+  for (const id in GIFT) out[`won_${id}`] = S.win && lv(S.gifts, id) ? 1 : 0;
   return out;
 }

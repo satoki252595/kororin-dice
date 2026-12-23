@@ -65,6 +65,9 @@ export const HANDS = {
   chain: (S) => pickBy(S, litMoves(S), (x) => x.waves.length * 1000 + x.pops),
   // thoughtful: reads the exact total everywhere
   plan: (S) => best(S),
+  // the tester's best habit: watch only the flowers (their product favours the smallest), take flower cards
+  bloomchase: (S) => pickBy(S, allMoves(S), (x) => x.petals.reduce((a, p) => a * p, 1) * 1000 + x.pops),
+  hbloom: person(6, (x) => x.petals.reduce((a, p) => a * p, 1) * 1000 + x.pops),
   // two throws ahead: can a throw set up the next one?
   two: (S) => {
     const isl = S.isl;
