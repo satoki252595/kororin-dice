@@ -5,15 +5,17 @@
  */
 import { JOY, SAD, SPECIES } from '../art/cast';
 import { KING_THEME, THEMES } from '../art/world';
-import { bloomOf, CFG, contextOf, createRun, EMPTY, FLOWER, KING_AREA, KING_SMALL, lv, N, openAt, popSpots, RULES, simulate, teamIdOf, teamMult } from '../sim/core';
+import { bloomOf, canPlace, CFG, EMPTY, contextOf, createRun, FLOWER, KING_AREA, KING_SMALL, LEADERS, lv, N, NB, openAt, popSpots, ROCK, RULES, simulate, teamIdOf, teamMult, TWISTS, rng } from '../sim/core';
+import type { TwistId } from '../sim/ext-data';
 import type { Command, GameEvent, Gifts, Island, Run, RunState, Wave } from '../sim/types';
 import { beforePop, kitten, lastOf, onLand, withPop } from './gags';
-import { full, short, workingIn } from './gifts';
+import { full, goalText, short, workingIn } from './gifts';
 import { clamp } from './layout';
+import { type Finished, type Outcome, plainPlan, planOptions, type Progress, type RunPlan } from './progress';
 import type { Ui } from './ui';
 import type { FlowerState, View } from './view';
 
-export type Phase = 'title' | 'play' | 'show' | 'miss' | 'gift' | 'over';
+export type Phase = 'title' | 'play' | 'show' | 'miss' | 'gift' | 'map' | 'over';
 export interface SoundPort {
   sfx(name: string, o?: { step?: number; gain?: number; pan?: number }): void;
   /** 0 = calm, 1 = fever. */
@@ -22,18 +24,24 @@ export interface SoundPort {
   /** The song: 'garden' while playing, 'menu' on the result. */
   track(id: string): void;
 }
-export interface Progress {
-  /** RULES of src/sim when the run was played; by other rules it would be another run. */
-  rules: number;
-  seed: number;
-  cmds: Command[];
+/** What one throw adds to the counts of the save. */
+export interface Tally {
+  pops: number[];
+  chain: number[];
+  gold: boolean;
+  /** An island was cleared: its picture and its score. */
+  isle: { theme: string; score: number } | null;
 }
 export interface DirectorHooks {
   /** After every command: keep the run (null = nothing to go on with). */
-  save(run: Progress | null): void;
-  /** The run is over; returns the best score before it. */
-  finished(score: number, win: boolean, cleared: number): number;
-  newSeed(): number;
+  save(plan: RunPlan, run: Progress | null): void;
+  /** After every throw of the player. */
+  count(t: Tally): void;
+  /** The run is over: enter it, and say what it opened. */
+  finished(plan: RunPlan, o: Finished): Outcome;
+  /** The run after this one. */
+  again(plan: RunPlan): RunPlan;
+  offered(ids: readonly string[]): void;
   gift(id: string): void;
   /** Things that are explained once: has this player seen it? `learn` remembers. */
   knows(id: string): boolean;
@@ -51,7 +59,9 @@ const HOT_S = 8;
 export class Director {
   phase: Phase = 'title';
   run: Run;
-  seed = 1;
+  plan: RunPlan = plainPlan(1);
+  /** Picture of the first island (it follows the months). */
+  season = 0;
   /** Speed of the show: 1, or more while the player is in a hurry. */
   rate = 1;
   /** A chain is still rolling (the core has long finished it). */
@@ -70,8 +80,10 @@ export class Director {
   private stamp = 0;
   /** The show of the King takes no hurry. */
   private grand = false;
-  /** Best score before this run; the run is entered in the save the moment it is decided. */
-  private before = 0;
+  /** What this run opened; it is entered in the save the moment it is decided. */
+  private outcome: Outcome | null = null;
+  /** Dice drawn so far on this island: which of them are golden. */
+  private drawn = 0;
   /** This throw so far. */
   private chain = { pops: 0, fever: false };
   /** Until then (time of the view) no chain word covers "a flower opened". */
@@ -106,10 +118,13 @@ export class Director {
 
   // ---------------------------------------------------------------- run and islands
 
-  start(seed: number, cmds: readonly Command[] = []): void {
+  get seed(): number {
+    return this.plan.seed;
+  }
+  start(plan: RunPlan, cmds: readonly Command[] = []): void {
     const { view, ui } = this;
-    this.seed = seed;
-    this.run = createRun({ seed });
+    this.plan = plan;
+    this.run = createRun(planOptions(plan));
     this.cmds = [];
     this.stars = 0;
     for (const c of cmds) {
@@ -118,27 +133,68 @@ export class Director {
       this.cmds.push(c);
       this.stars = this.S.isl === isl ? this.stars + this.starsIn(ev, isl.star) : 0;
     }
-    if (this.S.over) return this.start(seed);
+    if (this.S.over) return this.start(plan);
     this.grand = false;
     this.heat(false);
     this.team = [...this.S.order];
     this.results = null;
     this.onAgain = null;
-    view.reset(seed);
+    view.reset(plan.seed);
     view.title = false;
     this.port.track('garden');
     ui.closeSheet();
     ui.hideGifts();
+    ui.hideMap();
     ui.clearWords();
     ui.showHud(true);
     ui.freeLine();
+    ui.setLeader(this.S.leader ?? null);
     this.stamp++;
     if (this.S.phase === 'gift') this.showOffer(true);
+    else if (this.S.phase === 'map') this.showMap(true);
     else this.enterIsland(true);
-    this.hooks.save(this.cmds.length ? this.progress() : null);
+    this.hooks.save(plan, this.cmds.length ? this.progress() : null);
+  }
+  /** Back to the title; the run is in the save and can go on. */
+  leave(): void {
+    const { view, ui } = this;
+    this.phase = 'title';
+    this.finish = null;
+    this.onAgain = null;
+    this.rolling = this.grand = false;
+    this.aim = null;
+    this.job = null;
+    this.rate = 1;
+    this.stamp++;
+    ui.closeSheet();
+    ui.hideGifts();
+    ui.hideMap();
+    ui.clearWords();
+    ui.hidePetals();
+    ui.showHud(false);
+    view.reset(1);
+    view.title = true;
+    view.handOn = false;
+    view.setTheme(this.season, true);
+    this.heat(false);
+    this.port.track('menu');
   }
   private progress(): Progress {
-    return { rules: RULES, seed: this.seed, cmds: this.cmds };
+    return { ...this.plan, rules: RULES, cmds: this.cmds };
+  }
+  /** The picture of an island: that of its twist, else the one of its number. */
+  private themeOf(twist: TwistId | null, island: number, king = false): number {
+    if (king) return KING_THEME;
+    const at = twist ? THEMES.findIndex((t) => t.name.startsWith(TWISTS[twist].theme)) : -1;
+    return at >= 0 ? at : island ? Math.min(island, KING_THEME - 1) : this.plan.first ? 0 : this.season;
+  }
+  /** What can be built ahead: with the map open nobody knows yet where the journey goes. */
+  private get nextTheme(): number | null {
+    const { S } = this;
+    return S.island >= CFG.islands ? KING_THEME : this.plan.map ? null : this.themeOf(this.plan.force as TwistId | null, S.island);
+  }
+  private prepare(theme: number | null): void {
+    if (theme !== null) this.view.prepare(theme);
   }
   private starsIn(ev: readonly GameEvent[], star: number): number {
     return ev.reduce((a, e) => a + (e.t === 'wave' ? e.popped.filter((p) => p.v === star).length : 0), 0);
@@ -157,6 +213,12 @@ export class Director {
     }
     this.adopt();
   }
+  look(cell: number): Record<string, number | boolean> | null {
+    const { S } = this, v = S.hand[this.slot]!, t = S.isl.twist;
+    if (!canPlace(S.isl.board[cell]!)) return null;
+    const r = simulate(S.isl, cell, v, false, contextOf(S));
+    return { pops: r.waves.length, moved: r.move?.cells.length ?? 0, bounced: r.bounced.length, held: t?.id === 'ice' ? t.cells.filter((i) => NB[cell]!.includes(i)).length : 0, candy: t?.id === 'candy' && t.cells.includes(cell) };
+  }
   fakeOffer(ids: string[]): void {
     this.S.offer = ids;
     this.showOffer(true);
@@ -171,7 +233,8 @@ export class Director {
     this.rate = 1;
     this.aim = null;
     this.stamp++;
-    view.setTheme(king ? KING_THEME : Math.min(S.island, KING_THEME - 1), now);
+    view.setTheme(this.themeOf(isl.twist?.id ?? null, S.island, king), now, king || this.plan.map ? KING_THEME : this.themeOf(this.plan.force as TwistId | null, S.island + 1, S.island + 1 >= CFG.islands));
+    view.setTwist(isl.twist, isl.board.flatMap((v, i) => (v === ROCK ? [i] : [])));
     view.king = null;
     view.family = null;
     view.rays = 0;
@@ -189,6 +252,8 @@ export class Director {
       else view.board[i] = null;
     }
     view.hand = [...S.hand];
+    this.drawn = isl.thrown * 7;
+    view.gold = [0, 1, 2].map(() => this.isGold());
     view.handAge = [-wait - 0.2, -wait - 0.27, -wait - 0.34];
     view.kingHand = king ? S.kingV! : -1;
     view.selected = this.slot = 1;
@@ -198,7 +263,7 @@ export class Director {
     ui.freeLine();
     ui.showHud(true);
     ui.setShelf(this.team, S.island);
-    ui.setIsland({ goal: isl.goal, star: isl.star, king });
+    ui.setIsland({ goal: isl.goal, star: isl.star, king, starVal: this.starVal });
     ui.setLeft(isl.throwsLeft, S.hearts, king);
     ui.setTotals({ bank: this.bank, sum: bloomOf(this.petals) }, true);
     view.crownAt = ui.crownAt();
@@ -215,10 +280,12 @@ export class Director {
     } else if (isl.thrown === 0) {
       view.later(wait + 0.62, () => {
         view.thump(0, 0, 0.8);
-        ui.shout(THEMES[S.island]?.name ?? '', { size: 36, tone: 'gold', life: 0.9 });
-        ui.shout(`${SPECIES[isl.star]!.name}が ${CFG.starVal}ばい！`, { size: 32, tone: 'white', life: 1, wait: true });
+        if (isl.twist) ui.shout(TWISTS[isl.twist.id].words, { size: 32, tone: 'gold', life: 1.7, tilt: -3 });
+        else ui.shout(view.themeName, { size: 36, tone: 'gold', life: 0.9 });
+        ui.shout(`${SPECIES[isl.star]!.name}が ${this.starVal}ばい！`, { size: 32, tone: 'white', life: 1, wait: true });
         this.port.sfx('land', { gain: 0.7 });
       });
+      if (S.leader === 'nyan') view.later(wait + 0.8, () => this.work('lead'));
       for (const [id, at] of [['f0', 0], ['f1', 1], ['f4', 2], ['t0', 3]] as const) if (lv(S.gifts, id)) view.later(wait + 0.7 + at * 0.12, () => this.work(id));
     }
     this.showLit();
@@ -239,12 +306,23 @@ export class Director {
   private hold(ms: number): void {
     if (this.rate === 1) this.port.hitStop(ms);
   }
-  /** The first island of the very first run says how the dice work, in the line under the bar. */
+  /**
+   * The first island of the very first run says how the dice work: one line before the first
+   * throw, then who comes after whom, in the empty shelf, where it covers nobody.
+   */
   private lesson(): void {
     const on = this.teach && this.S.island === 0 && !this.S.isl.king;
-    if (!on) this.ui.setNote(null);
-    else if (!this.cmds.length) this.ui.setNote('なげると まわりが 1つ すすむ');
-    else this.ui.setNote(this.ui.order(), true);
+    this.ui.setNote(on && !this.cmds.length ? 'なげると まわりが 1つ すすむ' : null);
+    this.ui.setOrder(on && this.cmds.length > 0);
+  }
+  private get starVal(): number {
+    return (this.S.cfg ?? CFG).starVal;
+  }
+  /** One die in 25 is golden: only for the eye, from a stream of its own. The very first run gets one at once. */
+  private isGold(): boolean {
+    const n = this.drawn++;
+    if (this.teach && this.S.island === 0) return this.cmds.length === 1;
+    return rng(this.seed * 31 + 7 + this.S.island * 7919 + n * 104729)() < 1 / 25;
   }
   private takeFlowers(isl: Island): void {
     const open = openAt(this.S.gifts);
@@ -252,7 +330,7 @@ export class Director {
   }
   private showLit(): void {
     const { S, view } = this;
-    view.lit = this.phase === 'play' && !this.rolling && !S.isl.king && S.hand[this.slot] !== undefined ? popSpots(S.isl, S.hand[this.slot]!, S.gifts) : [];
+    view.lit = this.phase === 'play' && !this.rolling && !S.isl.king && S.hand[this.slot] !== undefined ? popSpots(S.isl, S.hand[this.slot]!, S.gifts, S.leader ?? null) : [];
     view.strong = [];
     view.faint = [];
     this.job = view.lit.length ? { v: S.hand[this.slot]!, waves: [] } : null;
@@ -298,6 +376,8 @@ export class Director {
         return this.setAim(c.cell === undefined || c.cell < 0 ? null : { slot: c.slot ?? this.slot, cell: c.cell });
       case 'gift':
         return this.takeGift(c.i ?? 0);
+      case 'isle':
+        return this.takeIsle(c.i ?? 0);
       case 'again':
         return this.again();
       case 'hurry':
@@ -313,7 +393,7 @@ export class Director {
     this.showLit();
   }
   setAim(a: { slot: number; cell: number } | null): boolean {
-    if (a && (!this.ready || this.S.isl.board[a.cell] === FLOWER)) a = null;
+    if (a && (!this.ready || !canPlace(this.S.isl.board[a.cell]!))) a = null;
     if (a) this.select(a.slot);
     if (a && !this.aim && !this.rolling && this.phase === 'play') this.ui.clearWords(); // now the board counts
     this.aim = a;
@@ -341,14 +421,15 @@ export class Director {
     const { view, ui, S } = this, isl = S.isl, king = isl.king;
     if (king) slot = 1;
     const v = king ? S.kingV! : S.hand[slot];
-    const old = isl.board.slice(), first = isl.thrown === 0, island = S.island, gifts: Gifts = { ...S.gifts };
+    const old = isl.board.slice(), first = isl.thrown === 0, island = S.island, gifts: Gifts = { ...S.gifts }, gold = !king && view.gold[slot]!;
     const cmd: Command = { type: 'throw', slot, cell };
     const ev = this.run.cmd(cmd);
     if (!ev || v === undefined) return false;
     this.cmds.push(cmd);
     // the score is safe before the show begins, whatever happens to the page meanwhile
-    if (S.over) this.before = this.hooks.finished(S.score, S.win, S.cleared);
-    this.hooks.save(S.over ? null : this.progress());
+    this.hooks.count(this.tally(ev, gold));
+    if (S.over) this.outcome = this.hooks.finished(this.plan, { score: S.score, win: S.win, cleared: S.cleared });
+    this.hooks.save(this.plan, S.over ? null : this.progress());
     this.aim = null;
     view.hint = null;
     view.lit = [];
@@ -367,17 +448,33 @@ export class Director {
       return true;
     }
     view.hand[slot] = -1;
+    view.gold[slot] = false;
     const left = Math.max(0, (S.isl === isl ? isl.throwsLeft : 0));
     ui.setLeft(S.isl === isl ? left : isl.throwsLeft, S.hearts, false);
     const bloom = ev.find((e) => e.t === 'bloom') as Of<'bloom'> | undefined;
     if (bloom) this.phase = 'show';
     view.blaze = first && lv(gifts, 't3') > 0;
-    view.throwDie(slot, v, cell, 0.32, () => this.land(cell, v, ev, { old, first, gifts, island, bloom, isl, slot }));
+    view.throwDie(slot, v, cell, 0.32, gold, () => this.land(cell, v, ev, { old, first, gifts, island, bloom, isl, slot, gold }));
     this.finish = (quick) => this.endThrow(ev, isl, slot, quick);
     return true;
   }
 
-  private land(cell: number, v: number, ev: readonly GameEvent[], o: { old: number[]; first: boolean; gifts: Gifts; island: number; bloom: Of<'bloom'> | undefined; isl: Island; slot: number }): void {
+  /** For the counts of the picture book. */
+  private tally(ev: readonly GameEvent[], gold: boolean): Tally {
+    const t: Tally = { pops: [0, 0, 0, 0, 0, 0], chain: [0, 0, 0, 0, 0, 0], gold: false, isle: null };
+    for (const e of ev) {
+      if (e.t === 'wave') {
+        for (const p of e.popped) {
+          t.pops[p.v]!++;
+          t.chain[p.v] = Math.max(t.chain[p.v]!, e.k);
+        }
+        t.gold = gold;
+      } else if (e.t === 'bloom' && e.win) t.isle = { theme: this.view.themeId, score: e.total };
+    }
+    return t;
+  }
+
+  private land(cell: number, v: number, ev: readonly GameEvent[], o: { old: number[]; first: boolean; gifts: Gifts; island: number; bloom: Of<'bloom'> | undefined; isl: Island; slot: number; gold: boolean }): void {
     const { view } = this, c = view.layout.cells[cell]!;
     const t = ev.find((e) => e.t === 'throw') as Of<'throw'>;
     view.launch(cell, 0.6);
@@ -387,6 +484,7 @@ export class Director {
     e.flash = 0.7;
     e.mood = JOY;
     e.moodT = 0.4;
+    e.gold = o.gold;
     view.thump(c.x, c.z, 1);
     view.rings.wave(c.x, c.z, 1.9, '#ffffff', 0.4);
     view.parts.burst('puff', c.x, 0.15, c.z, { n: 10, speed: 2.6, up: 1, size: 0.42, life: 0.4, gravity: 1, colors: ['#ffffff', '#f2ffd8'] });
@@ -395,10 +493,16 @@ export class Director {
     view.blaze = false;
     for (const id of onLand(view, v, cell, o.gifts, o.first)) this.work(id);
     // the very first throw goes slowly: one neighbour after the other moves on by one
-    const slow = this.teach && this.cmds.length === 1;
+    const slow = this.teach && this.cmds.length === 1, { leader } = this.S, twist = view.twist;
+    // first the ring of the die itself, then the rings of the mushrooms it touched
+    const own = new Set<number>(), boing = t.bounced?.length ? 0.28 : 0;
     t.bumped.forEach((b, i) => {
-      const d = slow ? 0.2 + i * 0.25 : 0.02 + i * 0.01, at = view.layout.cells[b.i]!;
-      view.roll(b.i, b.to, c.x, c.z, d);
+      const direct = NB[cell]!.includes(b.i) && !own.has(b.i);
+      if (direct) own.add(b.i);
+      const m = direct ? cell : t.bounced!.find((k) => NB[k]!.includes(b.i))!, from = view.layout.cells[m]!;
+      const d = slow ? 0.2 + i * 0.25 : 0.02 + (i % 6) * 0.01 + (direct ? 0 : boing + 0.08), at = view.layout.cells[b.i]!;
+      if (direct) view.roll(b.i, b.to, c.x, c.z, d);
+      else view.later(d, () => view.roll(b.i, b.to, from.x, from.z, 0));
       view.later(d + 0.16, () => {
         this.port.sfx('flip', { step: b.to, gain: slow ? 1 : 0.6, pan: this.pan(at.x) });
         if (!slow) return;
@@ -407,7 +511,26 @@ export class Director {
       });
     });
     const waves = ev.filter((e_): e_ is Of<'wave'> => e_.t === 'wave'), all = this.share(ev);
-    let d = 0.26;
+    for (const m of t.bounced ?? []) view.later(boing, () => {
+      view.bounce(m);
+      this.port.sfx('boing', { pan: this.pan(view.layout.cells[m]!.x) });
+    });
+    if (twist?.id === 'ice') {
+      // who sits on ice only shivers
+      const held = twist.cells.filter((i) => NB[cell]!.includes(i) && view.board[i]);
+      for (const i of held) view.later(0.1, () => {
+        const at = view.layout.cells[i]!, k = view.board[i];
+        if (k) k.land = 0.18;
+        view.parts.burst('spark', at.x, 0.4, at.z + 0.3, { n: 5, speed: 1.4, up: 1.6, size: 0.34, life: 0.45, gravity: 1, colors: ['#ffffff', '#a5e6ff'] });
+      });
+      if (held.length) this.port.sfx('ice', { pan: this.pan(c.x) });
+    }
+    if (twist?.id === 'candy' && twist.cells.includes(cell)) {
+      SPECIES.forEach((s, i) => view.rings.wave(c.x, c.z, 1.1 + i * 0.28, s.body, 0.5, i * 0.045));
+      this.port.sfx('candy');
+    }
+    if ((leader === 'ryu' && v === 5) || (leader === 'piyo' && o.isl.buds.some((b) => NB[b]!.includes(cell)))) this.work('lead');
+    let d = 0.26 + (boing ? boing + 0.14 : 0);
     if (slow) {
       d = 0.3 + t.bumped.length * 0.25;
       const first = waves[0];
@@ -421,7 +544,13 @@ export class Director {
       }
     }
     const board = t.after.slice();
-    for (const w of waves) {
+    for (const w of ev) {
+      if (w.t === 'move') {
+        // the pops have settled: now the island itself moves
+        view.later(d, () => this.moveOn(w.cells, o.isl));
+        d += 0.56;
+      }
+      if (w.t !== 'wave') continue;
       view.later(d, () => this.wave(w, waves.length, o.gifts, all, { thrownCell: cell, board: board.slice(), petals: this.petals, buds: o.isl.buds }));
       d += Math.max(0.42, 0.62 - w.k * 0.035);
     }
@@ -431,6 +560,14 @@ export class Director {
       f?.(false);
       if (o.bloom) view.later(0.12, () => this.playBloom(o.bloom!, ev, o.island));
     });
+  }
+  private moveOn(cells: readonly { from: number; to: number }[], isl: Island): void {
+    const { view, port } = this, wind = isl.twist?.id === 'cloud';
+    view.slide(cells);
+    view.twist = isl.twist;
+    port.sfx(wind ? 'wind' : 'whirl');
+    if (wind) return;
+    for (const i of isl.twist?.cells ?? []) view.rings.wave(view.layout.cells[i]!.x, view.layout.cells[i]!.z, 1.7, '#ffa6cf', 0.5);
   }
   /** What the team makes of every てん of this throw (all but the multiplier shouted at its end). */
   private share(ev: readonly GameEvent[]): number {
@@ -483,6 +620,7 @@ export class Director {
       this.feed(w.petalUp, cx, cz, gifts);
       ui.setTotals({ bank: this.bank, sum: bloomOf(this.petals) });
       workingIn(w, gifts, o).forEach((id, i) => view.later(i * 0.07, () => this.work(id)));
+      this.leads(w);
       w.bumped.forEach((b, i) => {
         const d = 0.02 + (i % 7) * 0.012;
         view.roll(b.i, b.to, cx, cz, d);
@@ -491,8 +629,25 @@ export class Director {
       if (w.k === of && of >= 3) view.feel(JOY, 0.9, 0.6);
     });
   }
+  /** Did the leader's rule make this wave bigger? */
+  private leads(w: Wave): void {
+    const { view } = this, { leader } = this.S;
+    if (leader === 'pao') {
+      const two = w.popped.filter((p) => p.v === LEADERS.pao!.sp);
+      const a = two.find((p) => two.some((q) => NB[p.i]!.includes(q.i))), b = a && two.find((q) => NB[a.i]!.includes(q.i));
+      if (!a || !b) return;
+      const p = view.layout.cells[a.i]!, q = view.layout.cells[b.i]!;
+      view.parts.burst('heart', (p.x + q.x) / 2, 1, (p.z + q.z) / 2, { n: 2, speed: 0.6, up: 3, size: 0.5, life: 0.8, gravity: 1, colors: ['#ff6fa8'], upright: true });
+    } else if (!((leader === 'usa' && w.k > 1) || (leader === 'buu' && w.sizes.some((s) => s >= 4)))) return;
+    this.work('lead');
+  }
   private burst(i: number, v: number, tier: number): void {
     const { view } = this, c = view.layout.cells[i]!, sp = SPECIES[v]!;
+    if (view.board[i]?.gold) {
+      view.parts.burst('confetti', c.x, 0.9, c.z, { n: 46, speed: 5, up: 9, size: 0.2, life: 1.3, colors: ['#ffd21f', '#fff3a8', '#ffb800'] });
+      view.parts.burst('star', c.x, 0.9, c.z, { n: 12, speed: 4, up: 7, size: 0.5, life: 1, colors: ['#ffd21f', '#ffffff'] });
+      this.port.sfx('goal', { gain: 0.8 });
+    }
     view.launch(i, tier / 2);
     view.parts.burst('confetti', c.x, 0.7, c.z, { n: 3 + tier * 2, speed: 3, up: 6, size: 0.17, colors: [sp.body, sp.rim, '#ffffff'], life: 0.9 });
     view.parts.burst('star', c.x, 0.7, c.z, { n: 1 + tier, speed: 2.4, up: 4, size: v === view.star ? 0.5 : 0.34, colors: ['#fff36b', '#ffffff'], life: 0.6, gravity: 6 });
@@ -536,6 +691,8 @@ export class Director {
     const refill = ev.find((e) => e.t === 'refill') as Of<'refill'>;
     this.rolling = last;
     this.rate = 1;
+    view.standAll();
+    view.twist = isl.twist;
     this.bank = r.bank;
     const extra = r.petals.map((p, n) => ({ n, up: p - this.petals[n]!, to: p })).filter((u) => u.up > 0);
     const waves = ev.filter((e): e is Of<'wave'> => e.t === 'wave');
@@ -581,6 +738,7 @@ export class Director {
       return;
     }
     view.hand = [...S.hand];
+    view.gold[slot] = this.isGold();
     // a die that the kitten brings appears when it arrives
     view.handAge[slot] = !quick && ev.some((e) => e.t === 'bonus') ? -0.8 : 0;
     port.sfx('refill', { gain: 0.5 });
@@ -674,7 +832,7 @@ export class Director {
       });
     }
     d += b.spare ? b.spare * gap + 0.4 : 0.35;
-    view.later(Math.max(d - 0.5, 0.1), () => view.prepare(this.S.island >= CFG.islands ? KING_THEME : this.S.island));
+    view.later(Math.max(d - 0.5, 0.1), () => this.prepare(this.nextTheme));
     view.later(d + 0.2, () => this.showOffer(false));
   }
 
@@ -690,7 +848,7 @@ export class Director {
       this.phase = 'miss';
       view.handOn = false;
       const star = SPECIES[view.star]!.name;
-      const tip = bloomOf(b.petals) < 12 ? 'はなの そばで はじけさせよう' : !this.stars ? `${star}を はじけさせると ${CFG.starVal}ばい` : 'ながい れんさを ねらおう';
+      const tip = bloomOf(b.petals) < 12 ? 'はなの そばで はじけさせよう' : !this.stars ? `${star}を はじけさせると ${this.starVal}ばい` : 'ながい れんさを ねらおう';
       ui.showMiss({ lack, goal: b.goal, share, tip });
       this.onAgain = () => {
         ui.closeSheet();
@@ -725,24 +883,36 @@ export class Director {
     this.phase = 'gift';
     this.rate = 1;
     if (now) {
-      view.setTheme(Math.max(0, S.island - 1), true);
-      this.takeFlowers(S.isl);
-      ui.setIsland({ goal: S.isl.goal, star: S.isl.star, king: false });
-      ui.setShelf(this.team, S.island);
-      ui.setTotals({ bank: S.isl.bank, sum: bloomOf(S.isl.petals) }, true);
+      this.stand();
     }
     view.handOn = false;
     view.lift = Math.min(90, view.layout.H * 0.12);
     view.rays = 0.35;
     this.heat(false);
     this.port.sfx('offer');
-    const toKing = S.island >= CFG.islands;
+    this.hooks.offered(S.offer);
+    const toKing = S.island >= CFG.islands, next = this.nextTheme;
     ui.showGifts(S.offer, S.order, {
       ...(this.hooks.knows('pair') ? {} : { tip: 'おなじ なかま 2まいで てん ぜんぶ 2ばい！' }),
       head: 'おくりものを ひとつ！',
-      next: toKing ? 'つぎは おうさま じま！' : `つぎの めあて ${short(CFG.goals[S.island] ?? 0)}`,
+      next: toKing ? 'つぎは おうさま じま！' : next === null ? 'つぎは しまを えらぶよ' : `つぎの めあて ${goalText(this.goalAt(this.plan.force as TwistId | null))}`,
     });
-    view.prepare(toKing ? KING_THEME : S.island);
+    this.prepare(next);
+  }
+  /** Goal of the island that comes now, if it had this twist. */
+  private goalAt(twist: TwistId | null): number {
+    const { S } = this;
+    return Math.round(((S.cfg ?? CFG).goals[S.island]! * (twist && S.island ? TWISTS[twist].goal[S.island - 1]! : 1)) / 100) * 100;
+  }
+  /** The island that was just cleared, when a screen over it opens without the show before it. */
+  private stand(): void {
+    const { view, ui, S } = this, isl = S.isl;
+    view.setTheme(this.themeOf(isl.twist?.id ?? null, Math.max(0, S.island - 1)), true);
+    view.setTwist(isl.twist, isl.board.flatMap((v, i) => (v === ROCK ? [i] : [])));
+    this.takeFlowers(isl);
+    ui.setIsland({ goal: isl.goal, star: isl.star, king: false, starVal: this.starVal });
+    ui.setShelf(this.team, S.island);
+    ui.setTotals({ bank: isl.bank, sum: bloomOf(isl.petals) }, true);
   }
   private takeGift(i: number): boolean {
     const { S, view, ui } = this;
@@ -751,13 +921,14 @@ export class Director {
     const cmd: Command = { type: 'gift', i };
     if (!id || !this.run.cmd(cmd)) return false;
     this.cmds.push(cmd);
-    this.hooks.save(this.progress());
+    this.hooks.save(this.plan, this.progress());
     this.hooks.gift(id);
     this.port.sfx('gift');
     this.phase = 'show';
     const before = teamMult(Object.fromEntries(Object.entries(S.gifts).map(([k, n]) => [k, k === id ? n - 1 : n]))), after = teamMult(S.gifts);
     this.team = [...S.order];
     if (after > before) this.hooks.learn('pair');
+    const toMap = (S.phase as string) === 'map';
     view.later(0.32, () => {
       ui.hideGifts();
       ui.setShelf(this.team, S.island);
@@ -766,13 +937,46 @@ export class Director {
         ui.shout(`${SPECIES[teamIdOf(id)]!.name} ペア！ ×${after}`, { size: 38, tone: 'gold', life: 0.95 });
         this.port.sfx('goal');
       }
-      for (let c = 0; c < N; c++) view.launch(c, 0.3);
-      ui.hidePetals();
+      if (!toMap) this.depart();
     });
-    view.later(0.5, () => {
-      this.port.sfx('travel');
-      this.enterIsland(false);
+    if (toMap) view.later(after > before ? 1.2 : 0.6, () => this.showMap(false));
+    else view.later(0.5, () => this.enterIsland(false));
+    return true;
+  }
+  private depart(): void {
+    for (let c = 0; c < N; c++) this.view.launch(c, 0.3);
+    this.ui.hidePetals();
+    this.view.later(0.18, () => this.port.sfx('travel'));
+  }
+
+  // ---------------------------------------------------------------- the map
+
+  private showMap(now: boolean): void {
+    const { view, ui, S } = this;
+    this.phase = 'map';
+    this.rate = 1;
+    if (now) this.stand();
+    view.handOn = false;
+    view.lift = Math.min(90, view.layout.H * 0.12);
+    view.rays = 0.2;
+    ui.clearWords();
+    this.port.sfx('offer');
+    ui.showMap(S.map!.map((o) => ({ theme: this.themeOf(o.twist, S.island), name: TWISTS[o.twist].name, words: TWISTS[o.twist].words, star: o.star, mine: lv(S.gifts, `pw${o.star}`) + lv(S.gifts, `mo${o.star}`) > 0, goal: this.goalAt(o.twist) })), this.starVal);
+  }
+  private takeIsle(i: number): boolean {
+    const { S, view, ui } = this, pick = S.map?.[i], cmd: Command = { type: 'isle', i };
+    if (this.phase !== 'map' || !pick || !this.run.cmd(cmd)) return false;
+    this.cmds.push(cmd);
+    this.hooks.save(this.plan, this.progress());
+    this.phase = 'show';
+    this.port.sfx('gift');
+    ui.pickIsle(i);
+    view.later(0.1, () => view.prepare(this.themeOf(pick.twist, S.island)));
+    view.later(0.4, () => {
+      ui.hideMap();
+      this.depart();
     });
+    view.later(0.6, () => this.enterIsland(false));
     return true;
   }
 
@@ -912,22 +1116,29 @@ export class Director {
   // ---------------------------------------------------------------- the end
 
   private showEnd(island: number, lack: number, share: number): void {
-    const { view, ui, S, port } = this, o = this.results!;
+    const { view, ui, S, port } = this, o = this.results!, out = this.outcome!;
     this.phase = 'over';
     this.grand = false;
     this.rate = 1;
     this.rolling = false;
     view.handOn = false;
     view.kingHome = true;
-    view.lift = Math.min(o.win ? 120 : 90, view.layout.H * 0.15);
-    const best = this.before, isBest = S.score > best;
     ui.showHud(false);
     ui.clearWords();
-    ui.showResult({ win: o.win, score: S.score, best: Math.max(best, S.score), isBest: isBest && S.score > 0, team: this.team, island, short: lack, share });
+    ui.showResult({ win: o.win, score: S.score, cleared: S.cleared, team: this.team, island, short: lack, share, day: this.plan.day, out });
+    // the King stands in the middle of what the card leaves free
+    const L = view.layout, y = L.screenOf(0, 0.9, 0.4).y + L.liftNow;
+    view.lift = clamp(y - (L.safeTop + 74 + ui.sheetTop) / 2, 0, L.H * 0.36);
     port.track('menu');
     this.heat(false);
-    port.sfx(o.win || isBest ? 'result' : 'offer');
-    this.onAgain = () => this.start(this.hooks.newSeed());
+    port.sfx(o.win || out.isBest ? 'result' : 'offer');
+    const news = [...(out.leader ? [`あたらしい リーダー！ ${SPECIES[LEADERS[out.leader]!.sp]!.name}`] : []), ...(out.flag ? [`あたらしい はた！ ${out.flag}`] : [])];
+    news.forEach((text, i) => view.later(0.7 + i * 1.5, () => {
+      ui.shout(text, { size: 25, tone: 'gold', life: 1.4, y: L.safeTop + 84 });
+      port.sfx('clear');
+      view.parts.rain(60, 3.4, 8, 4);
+    }));
+    this.onAgain = () => this.start(this.hooks.again(this.plan));
   }
 
   // ---------------------------------------------------------------- every frame
@@ -945,13 +1156,15 @@ export class Director {
     }
     const isl = S.isl, king = isl.king, v = king ? S.kingV! : S.hand[aim.slot]!;
     if (this.rolling) {
-      view.aim = { cell: aim.cell, v, king, known: false, pops: new Set(), next: [], petals: [] };
+      view.aim = { cell: aim.cell, v, king, known: false, pops: new Set(), next: [], petals: [], moves: [], bounced: [] };
       ui.setGuess(null);
       return;
     }
     const r = simulate(isl, aim.cell, v, king, contextOf(S));
     const pops = new Set(r.waves[0]?.popped.map((p) => p.i) ?? []);
-    view.aim = { cell: aim.cell, v, king, known: true, pops, next: r.bumped, petals: r.petals };
+    // who is turned twice (by the die and by a mushroom) shows only who it will be in the end
+    const next = [...new Map(r.bumped.map((b) => [b.i, b])).values()];
+    view.aim = { cell: aim.cell, v, king, known: true, pops, next, petals: r.petals, moves: r.move?.cells ?? [], bounced: r.bounced };
     const more = bloomOf(r.petals) - bloomOf(isl.petals), n = r.waves.length;
     if (king) ui.setGuess(null, `${n > 1 ? `${n}れんさ ` : ''}てん +${full(r.chips)}`);
     else ui.setGuess({ bank: isl.bank + r.chips, sum: bloomOf(r.petals) }, r.pops ? `${n > 1 ? `${n}れんさ ` : ''}てん +${full(r.chips)}${more ? ` <em>✿</em>+${more}` : ''}` : 'おはなに おみず <em>✿</em>+1');
@@ -986,6 +1199,7 @@ export class Director {
   snapshot(): Record<string, unknown> {
     const S = this.S, isl = S.isl;
     return {
+      twist: isl.twist, leader: S.leader ?? null, stake: S.stake ?? 0, map: S.map ?? [], plan: this.plan, gold: [...this.view.gold], theme: this.view.themeId,
       phase: this.phase, corePhase: S.phase, rolling: this.rolling, ready: this.ready, rate: this.rate, seed: this.seed, island: S.island, hearts: S.hearts,
       board: isl.board.slice(), hand: S.hand.slice(), kingV: S.kingV ?? null, petals: isl.petals.slice(), buds: isl.buds.slice(), star: isl.star, bank: isl.bank, goal: isl.goal,
       reached: isl.bank * bloomOf(isl.petals), throwsLeft: isl.throwsLeft, offer: S.offer.slice(), gifts: { ...S.gifts }, order: S.order.slice(), score: S.score, over: S.over, win: S.win,

@@ -112,6 +112,19 @@ function shoot(renderer: THREE.WebGLRenderer, W: number, H: number): Uint8Clampe
   crowns.end();
   flowers.end();
 
+  const out = readPicture(renderer, scene, cam, W, H);
+  scene.traverse((o) => {
+    if (o instanceof THREE.InstancedMesh) {
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+      o.dispose();
+    }
+  });
+  return out;
+}
+
+/** Draw a scene off the screen on nothing, and give its pixels: top row first, straight alpha. */
+export function readPicture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, W: number, H: number): Uint8ClampedArray<ArrayBuffer> {
   const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
   const oldTarget = renderer.getRenderTarget(), oldAlpha = renderer.getClearAlpha(), oldColor = renderer.getClearColor(new THREE.Color());
   encode.value = 1;
@@ -125,13 +138,6 @@ function shoot(renderer: THREE.WebGLRenderer, W: number, H: number): Uint8Clampe
   renderer.setRenderTarget(oldTarget);
   renderer.setClearColor(oldColor, oldAlpha);
   rt.dispose();
-  scene.traverse((o) => {
-    if (o instanceof THREE.InstancedMesh) {
-      o.geometry.dispose();
-      (o.material as THREE.Material).dispose();
-      o.dispose();
-    }
-  });
   // bottom row first and premultiplied, to top row first and straight
   const out = new Uint8ClampedArray(W * H * 4);
   for (let y = 0; y < H; y++) {

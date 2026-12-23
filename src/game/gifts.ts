@@ -49,6 +49,21 @@ export function short(n: number): string {
   if (n >= 1e4) return cut(n / 1e4) + 'まん';
   return Math.floor(n).toLocaleString('en-US');
 }
+/** A goal as a round word; never below the real one, so reaching the word is always enough. */
+export function goalText(n: number): string {
+  if (n < 1e4) return full(n);
+  const unit = n >= 1e6 ? 1e4 : 1e3;
+  return short(Math.ceil(n / unit) * unit);
+}
+/** 252870000 -> 2おく 5287まん: a score that can be read and told. */
+export function spoken(n: number): string {
+  const units: [number, string][] = [[1e12, 'ちょう'], [1e8, 'おく'], [1e4, 'まん']];
+  const at = units.findIndex(([u]) => n >= u);
+  if (at < 0) return Math.floor(n).toLocaleString('en-US');
+  const [u, name] = units[at]!, next = units[at + 1], head = `${Math.floor(n / u)}${name}`;
+  const rest = next ? Math.floor((n % u) / next[0]) : n < 1e6 ? Math.floor(n % u) : 0;
+  return rest ? `${head} ${rest}${next ? next[1] : ''}` : head;
+}
 /** The big number: every digit as long as it can be read, then おく. */
 export function full(n: number): string {
   return n < 1e9 ? Math.floor(n).toLocaleString('en-US') : short(n);

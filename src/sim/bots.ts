@@ -5,8 +5,8 @@
  * `playOne` is a pure function of its arguments: the runner spreads games over processes and
  * checks that the split does not change the result.
  */
-import { bloomOf, CELLS, CFG, contextOf, createRun, FLOWER, GIFT, lv, N, NB, popSpots, rng, simulate, teamCounts, teamIdOf, teamOf } from './core.ts';
-import type { Command, Config, RunState, SimResult } from './types.ts';
+import { bloomOf, canPlace, CELLS, CFG, contextOf, createRun, GIFT, lv, N, NB, popSpots, rng, simulate, teamIdOf, teamOf, teamCounts } from './core.ts';
+import type { Command, Config, RunOptions, RunState, SimResult } from './types.ts';
 
 export type Metrics = Record<string, number>;
 type Rand = () => number;
@@ -23,7 +23,7 @@ type Key = (x: SimResult, m: Move, S: RunState) => number;
 const gauss = (r: Rand): number => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
 const openCells = (S: RunState): number[] => {
   const a: number[] = [];
-  for (let i = 0; i < N; i++) if (S.isl.board[i] !== FLOWER) a.push(i);
+  for (let i = 0; i < N; i++) if (canPlace(S.isl.board[i]!)) a.push(i);
   return a;
 };
 const nearestOpen = (S: RunState, x: number, y: number): number => {
@@ -44,7 +44,7 @@ export const look = (S: RunState, cell: number, v: number): SimResult => simulat
 export function litMoves(S: RunState): Move[] {
   const out: Move[] = [];
   if (S.isl.king) return openCells(S).map((cell) => ({ slot: 0, v: S.kingV!, cell }));
-  for (const [slot, v] of dice(S)) for (const cell of popSpots(S.isl, v, S.gifts)) out.push({ slot, v, cell });
+  for (const [slot, v] of dice(S)) for (const cell of popSpots(S.isl, v, S.gifts, S.leader)) out.push({ slot, v, cell });
   if (!out.length) for (const cell of openCells(S)) out.push({ slot: 0, v: S.hand[0]!, cell });
   return out;
 }
@@ -107,7 +107,7 @@ export const HANDS: Record<string, Hand> = {
     p.forEach((v, i) => {
       if (v < p[n]!) n = i;
     });
-    const nb = NB[S.isl.buds[n]!]!.filter((j) => S.isl.board[j] !== FLOWER);
+    const nb = NB[S.isl.buds[n]!]!.filter((j) => canPlace(S.isl.board[j]!));
     return { slot: 0, cell: nb[Math.floor(r() * nb.length)]! };
   },
   lit: (S, r) => {
@@ -158,9 +158,9 @@ export const HANDS: Record<string, Hand> = {
 function rolloutValue(S: RunState, id: string, k: number): number {
   let sum = 0;
   const at = Math.min(S.island, CFG.islands - 1);
-  const cfg: Config = { ...CFG, goals: [0, 0, 0, 0, 0], noPrime: true };
+  const cfg: Config = { ...(S.cfg ?? CFG), goals: [0, 0, 0, 0, 0], noPrime: true };
   for (let s = 0; s < k; s++) {
-    const g = createRun({ seed: 9000 + s * 13 + at, cfg });
+    const g = createRun({ seed: 9000 + s * 13 + at, cfg, leader: S.leader });
     g.S.gifts = { ...S.gifts };
     g.S.order = [...S.order, id];
     g.S.phase = 'gift' as RunState['phase'];
@@ -209,12 +209,12 @@ export const DRAFTS: Record<string, Draft> = {
     const { team } = teamOf(S.gifts);
     return top(S.offer.map((id) => (teamIdOf(id) === team ? 6 : 0) + (PRIOR.includes(id) ? 3 - PRIOR.indexOf(id) * 0.2 : 1) + r() * 0.1));
   },
-  /** The pair habit: complete a pair, else stay with an animal already owned once. */
+  // the pair habit: complete a pair, else stay with an animal already owned once
   pair: (S, r) => {
     const n = teamCounts(S.gifts);
     return top(S.offer.map((id) => (n[teamIdOf(id)] === 1 ? 6 : 0) + (PRIOR.includes(id) ? 3 - PRIOR.indexOf(id) * 0.2 : 1) + r() * 0.1));
   },
-  /** The team habit with nothing else: a card of the largest team if one is offered. */
+  // the team habit with nothing else: a card of the largest team if one is offered
   animal: (S, r) => {
     const { team } = teamOf(S.gifts);
     return top(S.offer.map((id) => (teamIdOf(id) === team ? 1 : 0) + r() * 0.5));
@@ -222,10 +222,14 @@ export const DRAFTS: Record<string, Draft> = {
   think: (S) => top(S.offer.map((id) => rolloutValue(S, id, 4))),
 };
 
+/** On the map: the island whose favourite is an animal this team is good at, else the left one. */
+const starIsle = (S: RunState): number => Math.max(0, S.map!.findIndex((o) => lv(S.gifts, 'pw' + o.star) || lv(S.gifts, 'mo' + o.star)));
+
 /** The next command of a bot, for the page. */
 export function botMove(policy: string, S: RunState, r: Rand, m: number): Command | null {
   const [hand = 'human', draft = 'match'] = policy.split(':');
   if (S.over) return null;
+  if (S.phase === 'map') return { type: 'isle', i: starIsle(S) };
   if (S.phase === 'gift') return { type: 'gift', i: (DRAFTS[draft] ?? DRAFTS.match!)(S, r) };
   const p = (HANDS[hand] ?? HANDS.human!)(S, r, m);
   return { type: 'throw', slot: p.slot, cell: p.cell };
@@ -234,17 +238,31 @@ export function botMove(policy: string, S: RunState, r: Rand, m: number): Comman
 export interface Played extends Metrics {
   score: number;
 }
+/**
+ * What stands behind the "@" of a policy: "human:think@force=ice,leader=usa,stake=3,map=star,first".
+ * map = how the island is chosen: star (where my animal is the favourite), random, or like-<twist>.
+ */
+function optionsOf(text: string): RunOptions & { pick: string } {
+  const o = Object.fromEntries(text.split(',').filter(Boolean).map((p) => p.split('=') as [string, string?]));
+  for (const k in o) if (!['force', 'leader', 'stake', 'map', 'first'].includes(k)) throw new Error(`no such option: ${k}`);
+  return { force: o.force ?? null, leader: o.leader ?? null, stake: Number(o.stake ?? 0), map: !!o.map, first: 'first' in o, pick: o.map ?? '' };
+}
 /** One whole run. Metrics are plain numbers; yes/no questions are 0 or 1. */
-export function play(policy: string, seed: number): { S: RunState; first: number; throws: number } {
+export function play(whole: string, seed: number): { S: RunState; first: number; throws: number } {
+  const [policy = '', options = ''] = whole.split('@'), { pick, ...how } = optionsOf(options);
   const [hand = '', draft = ''] = policy.split(':');
   const H = HANDS[hand], D = DRAFTS[draft];
   if (!H || !D) throw new Error(`no such policy: ${policy}`);
-  const g = createRun({ seed }), S = g.S;
-  const r = rng(seed * 31 + hand.length * 977 + draft.length * 131);
+  const g = createRun({ seed, ...how }), S = g.S;
+  const r = rng(seed * 31 + hand.length * 977 + draft.length * 131), mr = rng(seed * 101 + 7);
   let m = 0, first = 0;
   while (!S.over && m < 200) {
     if (S.phase === 'gift') {
       g.cmd({ type: 'gift', i: D(S, r) });
+      continue;
+    }
+    if (S.phase === 'map') {
+      g.cmd({ type: 'isle', i: pick === 'random' ? (mr() < 0.5 ? 0 : 1) : pick.startsWith('like-') ? Math.max(0, S.map!.findIndex((o) => o.twist === pick.slice(5))) : starIsle(S) });
       continue;
     }
     const p = H(S, r, m);

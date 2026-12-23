@@ -1,17 +1,14 @@
 /** HUD and screens over the canvas: plain DOM, written only when something changed. */
 import { CALM, JOY, SPECIES } from '../art/cast';
-import { CFG, teamCounts, teamIdOf, teamMult } from '../sim/core';
+import { CFG, LEADERS, teamCounts, teamIdOf, teamMult } from '../sim/core';
+import { itemName } from '../art/accessories';
+import { bar, button, el, flagPic, stars } from './dom';
 import type { GiftArt } from './giftart';
-import { full, giftColor, giftText, short } from './gifts';
+import { full, giftColor, giftText, goalText, short, spoken } from './gifts';
 import { clamp } from './layout';
+import type { Pics } from './pics';
+import { LEADER_IDS, type Next, type Outcome } from './progress';
 import './ui.css';
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', parent?: HTMLElement): HTMLElementTagNameMap[K] => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  parent?.appendChild(e);
-  return e;
-};
 
 const HEART = '<svg class="heart" viewBox="0 0 24 24"><path d="M12 21C5 15 2 12 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4-3 7-10 13z" fill="#ff3d7f" stroke="#fff" stroke-width="2.500"/></svg>';
 
@@ -39,8 +36,35 @@ const SLOW_MS = 40, SLOW_FRAMES = 10;
 /** Moment of the little film that is shown as a still picture. */
 const STILL_T = 1.7;
 
+export interface IsleCard {
+  /** Index in THEMES. */
+  theme: number;
+  name: string;
+  words: string;
+  star: number;
+  /** The team already has a gift that makes this animal worth more. */
+  mine: boolean;
+  goal: number;
+}
+export interface ResultCard {
+  win: boolean;
+  score: number;
+  cleared: number;
+  team: readonly string[];
+  island: number;
+  short: number;
+  share: number;
+  day: string | null;
+  out: Outcome;
+}
+
 export interface UiHooks {
   pick(i: number): void;
+  isle(i: number): void;
+  home(): void;
+  share(): void;
+  /** The result stands: time to make the picture for sharing. */
+  resultShown(o: ResultCard): void;
   again(): void;
   openPause(): void;
 }
@@ -69,6 +93,11 @@ export class Ui {
   private readonly giftHead: HTMLHeadingElement;
   private readonly giftTip: HTMLDivElement;
   private readonly giftGoal: HTMLDivElement;
+  private readonly orderEl: HTMLDivElement;
+  private readonly leadEl: HTMLDivElement;
+  private readonly map: HTMLDivElement;
+  private readonly isles: HTMLDivElement;
+  private readonly pics: Pics;
   private readonly art: GiftArt;
   private readonly hooks: UiHooks;
   /** When the last press began, wherever it was. */
@@ -95,8 +124,9 @@ export class Ui {
   calm = false;
   t = 0;
 
-  constructor(parent: HTMLElement, art: GiftArt, hooks: UiHooks) {
+  constructor(parent: HTMLElement, art: GiftArt, pics: Pics, hooks: UiHooks) {
     this.art = art;
+    this.pics = pics;
     this.hooks = hooks;
     this.root = el('div', 'k-ui', parent);
     this.hud = el('div', 'k-hud off', this.root);
@@ -111,6 +141,8 @@ export class Ui {
     this.shelf.type = 'button';
     this.shelf.setAttribute('aria-label', 'チームを みる');
     this.shelf.addEventListener('click', () => hooks.openPause());
+    this.orderEl = el('div', 'k-orderbar off', this.hud);
+    this.leadEl = el('div', 'k-lead off', this.hud);
     this.fav = el('div', 'k-fav', this.hud);
     this.left = el('div', 'k-left', this.hud);
     this.plusEl = el('div', 'k-plus off', this.root);
@@ -123,6 +155,9 @@ export class Ui {
     this.giftTip = el('div', 'k-tip gone', this.gifts);
     this.cards = el('div', 'k-cards', this.gifts);
     this.giftGoal = el('div', 'k-nextgoal', this.gifts);
+    this.map = el('div', 'k-gifts k-map off', this.root);
+    el('h2', '', this.map, 'どっちの しまに いく？');
+    this.isles = el('div', 'k-isles', this.map);
     this.flashEl = el('div', 'k-flash', this.root);
     document.addEventListener('pointerdown', () => (this.downAt = performance.now()), true);
   }
@@ -188,18 +223,23 @@ export class Ui {
   }
   /** The icon of a gift jumps: it just made the score bigger. */
   work(id: string): void {
-    for (const e of this.shelf.querySelectorAll<HTMLElement>(`[data-id="${id}"]`)) {
+    for (const e of id === 'lead' ? [this.leadEl] : this.shelf.querySelectorAll<HTMLElement>(`[data-id="${id}"]`)) {
       e.classList.remove('work');
       void e.offsetWidth;
       e.classList.add('work');
     }
   }
-  setIsland(o: { goal: number; star: number; king: boolean }): void {
+  /** The leader sits on a cushion beside the tray. */
+  setLeader(id: string | null): void {
+    this.leadEl.classList.toggle('off', !id);
+    if (id) this.html(this.leadEl, `<img alt="リーダー" src="${this.pics.face(LEADERS[id]!.sp)}">`);
+  }
+  setIsland(o: { goal: number; star: number; king: boolean; starVal: number }): void {
     this.goal = Math.max(1, o.goal);
     this.bar.classList.toggle('off', o.king);
-    this.text(this.goalTag, `めあて ${short(o.goal)}`);
+    this.text(this.goalTag, `めあて ${goalText(o.goal)}`);
     this.fav.classList.toggle('off', o.star < 0);
-    if (o.star >= 0) this.html(this.fav, `<span class="pic"><img alt="" src="${this.art.face(o.star, JOY)}"></span><span class="txt">ほし ×${CFG.starVal}</span>`);
+    if (o.star >= 0) this.html(this.fav, `<span class="pic"><img alt="" src="${this.art.face(o.star, JOY)}"></span><span class="txt">ほし ×${o.starVal}</span>`);
   }
   setLeft(n: number, hearts: number, king: boolean): void {
     this.left.classList.toggle('last', n === 1 && !king);
@@ -227,13 +267,17 @@ export class Ui {
     this.plate = line;
   }
   private plate: string | null = null;
-  /** What stands in the line under the bar when nothing else does (the lessons of the first island). */
-  setNote(html: string | null, strip = false): void {
+  /** What stands in the line under the bar when nothing else does (the first lesson). */
+  setNote(html: string | null): void {
     this.note = html;
-    this.strip = strip;
   }
   private note: string | null = null;
-  private strip = false;
+  /** Who comes after whom, in the place of the still empty shelf. */
+  setOrder(on: boolean): void {
+    if (on) this.html(this.orderEl, this.order());
+    this.orderEl.classList.toggle('off', !on);
+    this.shelf.classList.toggle('off', on);
+  }
   /** Who comes after whom: the one thing to know about these dice. */
   order(): string {
     return `<span class="k-order">${SPECIES.map((s, v) => `<img alt="${s.name}" src="${this.art.face(v, CALM)}">`).join('<i>→</i>')}<i>↺</i></span>`;
@@ -406,23 +450,57 @@ export class Ui {
     return this.films.length > 0;
   }
 
+  // ---------------------------------------------------------------- the map
+
+  showMap(list: readonly IsleCard[], starVal: number): void {
+    this.isles.textContent = '';
+    this.isles.classList.remove('done');
+    const armed = this.arm(this.isles);
+    list.forEach((o, i) => {
+      const b = button('k-isle', this.isles, `<img class="land" alt="" src="${this.pics.land(o.theme)}"><b class="name">${o.name}</b><span class="words">${o.words.split(' ').map((w) => `<span>${w}</span>`).join(' ')}</span>` +
+        `<span class="star${o.mine ? ' mine' : ''}"><img alt="${SPECIES[o.star]!.name}" src="${this.art.face(o.star, JOY)}">ほし ×${starVal}</span><span class="goal">めあて ${goalText(o.goal)}</span>`, (e) => {
+        if (this.isles.classList.contains('done') || !armed(e)) return;
+        this.hooks.isle(i);
+      });
+      b.dataset.isle = String(i);
+    });
+    this.map.classList.remove('off');
+    this.hud.classList.add('quiet');
+  }
+  pickIsle(i: number): void {
+    this.isles.classList.add('done');
+    this.isles.children[i]?.classList.add('pick');
+  }
+  hideMap(): void {
+    this.hud.classList.remove('quiet');
+    this.map.classList.add('off');
+  }
+
   // ---------------------------------------------------------------- sheets
 
-  private openSheet(html: string, button: string): void {
+  private openSheet(html: string, buttons: readonly { cls: string; html: string; run: () => void }[]): void {
     this.closeSheet();
     const s = (this.sheet = el('div', 'k-sheet', this.root));
     s.innerHTML = html;
-    const b = el('button', 'k-go', s);
-    b.type = 'button';
-    b.innerHTML = button;
-    const armed = this.arm(b);
-    b.addEventListener('click', (e) => {
-      if (armed(e)) this.hooks.again();
+    const row = el('div', 'k-row', s), armed = this.arm(row);
+    for (const b of buttons) button(b.cls, row, b.html, (e) => {
+      if (armed(e)) b.run();
     });
   }
   closeSheet(): void {
     this.sheet?.remove();
     this.sheet = null;
+    for (const e of this.around) e.remove();
+    this.around = [];
+    this.newItems = [];
+  }
+  /** What stands around the result card. */
+  private around: HTMLElement[] = [];
+  private newItems: string[] = [];
+  private itemPill: HTMLElement | null = null;
+  private itemT = 0;
+  get sheetTop(): number {
+    return this.sheet?.offsetTop ?? this.H;
   }
   get sheetOpen(): boolean {
     return !!this.sheet;
@@ -433,19 +511,38 @@ export class Ui {
       `<div class="head">${o.share > 0.7 ? 'おしい！' : 'もう ちょっと！'}</div><div class="near">なげる かずが なくなった</div><div class="near">めあて ${short(o.goal)}まで あと</div><div class="big">${short(o.lack)}</div>` +
         `<div class="meter"><i style="transform:scaleX(${clamp(o.share, 0.02, 1).toFixed(3)})"></i></div>` +
         `<div class="tip">${o.tip}</div><div class="once">${HEART.replace('class="heart"', 'class="broken l"')}${HEART.replace('class="heart"', 'class="broken r"')}<span>あと 1かい！</span></div>`,
-      'もういちど！',
+      [{ cls: 'k-go', html: 'もういちど！', run: () => this.hooks.again() }],
     );
   }
-  showResult(o: { win: boolean; score: number; best: number; isBest: boolean; team: readonly string[]; island: number; short: number; share: number }): void {
-    const near = o.win ? '' : `<div class="near">しま ${o.island} の めあてまで あと ${short(o.short)}</div><div class="meter"><i style="transform:scaleX(${clamp(o.share, 0.02, 1).toFixed(3)})"></i></div>`;
+  private nextRow(n: Next): string {
+    const pic = n.kind === 'leader' ? `<img class="dark" alt="" src="${this.art.face(LEADERS[n.id]!.sp, JOY)}">` : n.kind === 'flag' ? flagPic(n.n) : `<img class="dark" alt="" src="${this.pics.item(0, n.id)}">`;
+    const name = n.kind === 'leader' ? `${LEADER_IDS.indexOf(n.id) + 1}にんめの リーダー` : n.kind === 'flag' ? `はた ${n.n}` : `「${itemName(n.id)}」`;
+    return `<div class="next">${pic}<div><b>つぎは ${name}</b><span>${n.words}</span>${bar(n.share)}</div></div>`;
+  }
+  showResult(o: ResultCard): void {
+    const { out } = o, before = out.dayBest ?? out.before;
+    const near = o.win ? '' : `<div class="near">しま ${o.island} の めあてまで あと ${short(o.short)}</div>`;
     const team = o.team.map((id) => `<img alt="${giftText(id)}" src="${this.art.icon(id)}">`).join('');
+    const best = o.score <= 0 ? '' : out.isBest ? `${o.day ? 'きょうの ' : ''}しんきろく！` : `${o.day ? 'きょうの ' : ''}さいこう ${spoken(Math.max(before, o.score))}`;
     this.openSheet(
-      `<div class="head">${o.win ? 'おうさまの おまつり！' : 'おうさまも にっこり！'}</div><div class="big">${full(o.score)}</div>` +
-        `<div class="best${o.isBest ? ' new' : ''}">${o.isBest ? 'しんきろく！' : `さいこう ${full(o.best)}`}</div>${near}<div class="team">${team}</div>`,
-      'もういちど',
+      `<div class="head">${o.win ? 'おうさまの おまつり！' : 'おうさまも にっこり！'}<span class="stars">${stars(o.cleared)}</span></div><div class="big">${spoken(o.score)}</div>` +
+        `<div class="best${out.isBest && o.score > 0 ? ' new' : ''}">${best}${out.stamp ? '<i>スタンプ +1</i>' : ''}</div>${near}<div class="team">${team}</div>${out.next ? this.nextRow(out.next) : ''}`,
+      [{ cls: 'k-btn blue', html: 'みせる', run: () => this.hooks.share() }, { cls: 'k-btn pink wide', html: 'もういちど', run: () => this.hooks.again() }],
     );
     const big = this.sheet!.querySelector<HTMLElement>('.big')!;
-    if (big.scrollWidth > big.clientWidth) big.style.fontSize = `${Math.floor((42 * big.clientWidth) / big.scrollWidth) - 1}px`;
+    if (big.scrollWidth > big.clientWidth) big.style.fontSize = `${Math.floor((36 * big.clientWidth) / big.scrollWidth) - 1}px`;
+    const home = button('k-round k-homebtn', this.root, 'ホーム', (e) => {
+      if (armed(e)) this.hooks.home();
+    }), armed = this.arm(home);
+    this.around.push(home);
+    if (out.items.length) {
+      this.itemPill = el('div', 'k-newitem', this.root);
+      this.itemPill.style.bottom = `${this.H - this.sheetTop + 12}px`;
+      this.around.push(this.itemPill);
+      this.newItems = [...out.items];
+      this.itemT = 0;
+    }
+    this.hooks.resultShown(o);
   }
 
   // ---------------------------------------------------------------- every frame
@@ -471,7 +568,6 @@ export class Ui {
     this.bar.classList.toggle('full', share >= 1 || (!!g && guessed >= this.goal));
     const t = g ?? this.now;
     this.sum.classList.toggle('plate', this.plate !== null);
-    this.sum.classList.toggle('strip', this.strip && !!this.note && this.plate === null && this.customLine === null);
     this.html(this.sum, this.plate ?? this.customLine ?? this.note ?? `てん ${full(t.bank)} × <em>✿</em>${t.sum}`);
 
     if (this.word) {
@@ -482,6 +578,15 @@ export class Ui {
         if (n) this.showWord(n);
         else this.shoutEl.classList.add('off');
       } else this.poseWord();
+    }
+    // new accessories, one after the other; the last one stays
+    if (this.newItems.length && this.itemPill && (this.itemT -= dt) <= 0) {
+      const id = this.newItems.shift()!;
+      this.itemT = 1.4;
+      this.itemPill.innerHTML = `<img alt="" src="${this.pics.item(0, id)}">あたらしい！ ${itemName(id)}`;
+      this.itemPill.classList.remove('k-in');
+      void this.itemPill.offsetWidth;
+      this.itemPill.classList.add('k-in');
     }
     const p = this.plus;
     if (p.age < 0.8) {

@@ -80,6 +80,46 @@
       "priority": 2,
       "minGapMs": 45
     },
+    "boing": {
+      "file": "boing.m4a",
+      "v": "313cdad7a2",
+      "lufs": -19,
+      "voices": 3,
+      "priority": 5,
+      "minGapMs": 50
+    },
+    "ice": {
+      "file": "ice.m4a",
+      "v": "138543df9f",
+      "lufs": -23,
+      "voices": 2,
+      "priority": 3,
+      "minGapMs": 80
+    },
+    "candy": {
+      "file": "candy.m4a",
+      "v": "99b400b61d",
+      "lufs": -20.1,
+      "voices": 2,
+      "priority": 5,
+      "minGapMs": 120
+    },
+    "whirl": {
+      "file": "whirl.m4a",
+      "v": "8a01d3152c",
+      "lufs": -21.1,
+      "voices": 1,
+      "priority": 4,
+      "minGapMs": 150
+    },
+    "wind": {
+      "file": "wind.m4a",
+      "v": "a7fbe208d1",
+      "lufs": -22.1,
+      "voices": 1,
+      "priority": 4,
+      "minGapMs": 150
+    },
     "cancel": {
       "file": "cancel.m4a",
       "v": "4c50fe98d0",

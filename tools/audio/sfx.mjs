@@ -73,6 +73,16 @@ export const effects = {
   aim: { level: -16, voices: 3, priority: 1, minGapMs: 35, render: () => mix(0.07, [[hit('wood', 0, 8, 0.07)]], 0.03) },
   /** It would pop something here: a glassy ping. Play it with `step` = how many. */
   aimhit: { level: -11, voices: 3, priority: 2, minGapMs: 45, render: () => mix(0.35, [[note('kalimba', 72, 0.35)], [hit('wood', 0, 8, 0.06), 0, 0.4]], 0.15) },
+  /** A mushroom throws the ring back: "boyon". */
+  boing: { level: -3, voices: 3, priority: 5, minGapMs: 50, render: () => mix(0.55, [[tone(0.5, (t) => 190 + 330 * Math.min(1, t / 0.09) + 46 * Math.sin(TAU * 13 * t) * Math.exp(-t / 0.18), decay(0.15, 0.004)), 0, 0.9], [hit('log', 0, 5, 0.3), 0, 0.6], [note('marimba', 67, 0.4), 0.06, 0.5]], 0.15) },
+  /** Who sits on ice stays: "kin". */
+  ice: { level: -7, voices: 2, priority: 3, minGapMs: 80, render: () => mix(0.7, [[note('glock', 91, 0.7), 0, 0.7], [note('glock', 96, 0.6), 0.03, 0.4], [air(0.16, 7800, 1.4, decay(0.035), 61), 0, 0.25]], 0.35) },
+  /** The rainbow of a candy cell. */
+  candy: { level: -4, voices: 2, priority: 5, minGapMs: 120, render: () => mix(0.95, [...[72, 76, 79, 83, 86, 88].map((m, i) => [note('kalimba', m, 0.7), i * 0.045, 0.7]), [note('glock', 91, 0.7), 0.27, 0.4]], 0.35) },
+  /** The pinwheels turn their ring. */
+  whirl: { level: -5, voices: 1, priority: 4, minGapMs: 150, render: () => mix(0.7, [[rush(0.6, 600, 2400, 0.8, 71)], ...[0, 0.07, 0.15, 0.24, 0.35].map((at, i) => [hit('wood', i % 2, 4 + i, 0.12), at, 0.6 - i * 0.08]), [note('marimba', 74, 0.4), 0.3, 0.5]], 0.2) },
+  /** The row of the cloud drifts on. */
+  wind: { level: -6, voices: 1, priority: 4, minGapMs: 150, render: () => mix(0.85, [[rush(0.8, 380, 1500, 1, 81)], [note('ocarina', 79, 0.5), 0.12, 0.25], [note('ocarina', 84, 0.5), 0.28, 0.25]], 0.3) },
   cancel: { level: -9, voices: 1, priority: 2, minGapMs: 80, render: () => mix(0.18, [[tone(0.16, (t) => 520 - 1300 * t, decay(0.06)), 0, 0.8]], 0.05) },
   /** Out of the hand. */
   whoosh: { level: -7, voices: 2, priority: 3, minGapMs: 80, render: () => mix(0.34, [[rush(0.33, 700, 2600, 1, 5)], [tone(0.28, (t) => 300 + 900 * t, (t) => 0.22 * Math.sin(Math.PI * Math.min(1, t / 0.28)))]], 0.05) },

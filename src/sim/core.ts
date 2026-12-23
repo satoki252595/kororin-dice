@@ -11,9 +11,13 @@
  * plays identically to it (tests/parity.test.ts); `CFG` holds the numbers of this game.
  */
 import { rng } from './random.ts';
-import type { Bump, Cell, Command, Config, GameEvent, GiftDef, Gifts, Group, Island, Run, RunOptions, RunState, SimContext, SimResult, Wave } from './types.ts';
+import type { Bump, Cell, Command, Config, GameEvent, GiftDef, Gifts, Group, Island, MapChoice, Run, RunOptions, RunState, SimContext, SimResult, Wave } from './types.ts';
+
+import { LEADERS, STAKES, TWISTS } from './ext-data.ts';
+import type { TwistId } from './ext-data.ts';
 
 export { rng };
+export { LEADERS, STAKES, TWISTS };
 export type { GiftDef } from './types.ts';
 
 // ---------------------------------------------------------------- the board
@@ -46,6 +50,9 @@ export function nearestCell(x: number, y: number): number {
 
 /** Number of species; the two special cell values. */
 export const F = 6, EMPTY = -1, FLOWER = -2;
+/** Blocked cells: they never hold a creature and never turn. */
+export const ROCK = -3, MUSH = -4, WHEEL = -5;
+export const canPlace = (v: number): boolean => v >= EMPTY;
 export const SPECIES = ['ぴよ', 'うさ', 'にゃん', 'ぶう', 'ぱお', 'りゅう'];
 /** Left, right, bottom, and the extra one at the top. */
 export const BUD_CELLS = [nearestCell(52, TOP + 94), nearestCell(322, TOP + 94), nearestCell(187, TOP + 282), nearestCell(187, TOP)];
@@ -54,7 +61,22 @@ export const BUD_CELLS = [nearestCell(52, TOP + 94), nearestCell(322, TOP + 94),
  * Which rules these are. Raise it with every change in src/sim that changes a run: a saved run is
  * its seed and its commands, and played by other rules it would be another run.
  */
-export const RULES = 2;
+export const RULES = 3;
+
+/** The neighbours of a cell in clockwise order (for the pinwheel). */
+export const RING: number[][] = CELLS.map((c, i) => NB[i]!.slice().sort((a, b) => Math.atan2(CELLS[a]!.y - c.y, CELLS[a]!.x - c.x) - Math.atan2(CELLS[b]!.y - c.y, CELLS[b]!.x - c.x)));
+export const ROW_CELLS: number[][] = ROWS.map((_, r) => CELLS.map((c, i) => (c.r === r ? i : -1)).filter((i) => i >= 0));
+
+/** The stake ladder as config: rows 0..n-1 of STAKES on top of `cfg`. */
+export function stakeCfg(cfg: Config, n: number): Config {
+  let out: Config = cfg;
+  for (const { set } of STAKES.slice(0, n)) {
+    const { goalMul, ...rest } = set;
+    out = { ...out, ...rest };
+    if (goalMul) out = { ...out, goals: out.goals.map((g) => Math.round((g * goalMul) / 100) * 100) };
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------- the numbers
 
@@ -72,6 +94,8 @@ export const CFG: Config = {
   goals: [20000, 40000, 250000, 750000, 3600000], pairs: true,
   team: 2, pw: 4, near: 5, smallCap: 9, crown: 0.06, cats: 4, catDice: 3, more: 2, first: 12,
 };
+/** Goal of island 1 in the very first run of a player: nobody loses their first island. */
+export const FIRST_GOAL = 10000;
 
 // ---------------------------------------------------------------- gifts
 
@@ -136,6 +160,40 @@ export const bloomOf = (petals: readonly number[]): number => petals.reduce((a, 
 /** Petals a flower needs to open. */
 export const openAt = (gifts: Gifts, cfg: Config = CFG): number => cfg.open - 2 * lv(gifts, 'f6');
 
+// ---------------------------------------------------------------- families under the new rules
+
+export interface Rules { wild?: readonly number[] | null; leader?: string | null }
+/** `findGroups`, with candy plates (wild) and the ぱお leader (a ぱお counts twice). */
+export function groupsFor(B: readonly number[], thrown: number, extra: number, rules: Rules): Group[] {
+  const twice = rules.leader === 'pao' ? LEADERS.pao!.k : 1;
+  const wild = rules.wild ?? null;
+  if (!wild && twice === 1) return findGroups(B, thrown, extra);
+  const out: Group[] = [];
+  for (let sp = 0; sp < 6; sp++) {
+    const done = new Set<number>();
+    for (let s = 0; s < N; s++) {
+      if (done.has(s) || B[s] !== sp) continue;
+      const g = [s] as unknown as Group;
+      done.add(s);
+      for (let k = 0; k < g.length; k++) {
+        for (const j of NB[g[k]!]!) {
+          if (!done.has(j) && (B[j] === sp || (wild !== null && B[j]! >= 0 && wild.includes(j)))) {
+            done.add(j);
+            g.push(j);
+          }
+        }
+      }
+      const size = g.length * (sp === 4 ? twice : 1) + (extra && g.includes(thrown) ? extra : 0);
+      if (size >= 3) {
+        g.size = size;
+        g.sp = sp;
+        out.push(g);
+      }
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- one throw
 
 const seen = new Uint8Array(N);
@@ -175,10 +233,25 @@ const smallest = (petals: readonly number[]): number => {
  * The whole reaction of one throw on a copy of the island. Deterministic, draws no random
  * numbers; the aim preview calls it too.
  */
-export function simulate(isl: Pick<Island, 'board' | 'buds' | 'petals' | 'star'> & { small?: boolean }, cell: number, v: number, king: boolean, ctx: SimContext, maxWaves = 14): SimResult {
+export function simulate(isl: Pick<Island, 'board' | 'buds' | 'petals' | 'star'> & { small?: boolean; twist?: Island['twist'] }, cell: number, v: number, king: boolean, ctx: SimContext, maxWaves = 14): SimResult {
   const { gifts, cfg = CFG } = ctx;
   const B = isl.board.slice(), petals = isl.petals.slice(), cap = capOf(gifts, cfg), open = openAt(gifts, cfg);
   const bumped: Bump[] = [], waves: Wave[] = [];
+  const tw = king ? null : (isl.twist ?? null);
+  const leader = ctx.leader ?? null;
+  const lead = leader ? LEADERS[leader]! : null;
+  const ice = tw?.id === 'ice' ? tw.cells : null;
+  const rules: Rules = { wild: null, leader };
+  // a die that lands on a candy plate is every colour for its first wave
+  const rainbow: Rules = { wild: tw?.id === 'candy' && tw.cells.includes(cell) ? [cell] : null, leader };
+  const turn = (j: number, by: number, list: Bump[]): void => {
+    if (B[j]! < 0 || (ice && ice.includes(j))) return;
+    const to = (B[j]! + by) % F;
+    list.push({ i: j, from: B[j]!, to });
+    B[j] = to;
+  };
+  const bounced: number[] = [];
+  let twist = tw, move: SimResult['move'] = null, watering: number[] = [];
   if (king) {
     for (const i of (isl.small ? KING_SMALL : KING_AREA)[cell]!) {
       if (B[i]! >= 0 || B[i] === EMPTY) {
@@ -188,12 +261,16 @@ export function simulate(isl: Pick<Island, 'board' | 'buds' | 'petals' | 'star'>
     }
   } else {
     B[cell] = v;
-    for (const j of NB[cell]!) {
-      if (B[j]! < 0) continue;
-      const to = (B[j]! + 1) % F;
-      bumped.push({ i: j, from: B[j]!, to });
-      B[j] = to;
+    const by = leader === 'ryu' && v === 5 ? lead!.k : 1;
+    for (const j of NB[cell]!) turn(j, by, bumped);
+    if (tw?.id === 'mush') {
+      for (const m of tw.cells) {
+        if (!NB[m]!.includes(cell)) continue;
+        bounced.push(m);
+        for (const j of NB[m]!) if (j !== cell) turn(j, 1, bumped);
+      }
     }
+    if (leader === 'piyo') watering = isl.buds.map((b, n) => (NB[b]!.includes(cell) ? n : -1)).filter((n) => n >= 0);
   }
   const after = B.slice();
   let chips = 0, pops = 0, bonusThrow = 0, kingUp = 0, throwMult = 1, didRyu = false, cats = 0, piyo = 0, hugs = 0;
@@ -202,13 +279,34 @@ export function simulate(isl: Pick<Island, 'board' | 'buds' | 'petals' | 'star'>
     if (add > 0) petals[n]! += add;
     return Math.max(0, add);
   };
+  for (const n of watering) gainOne(n, lead!.k);
+  let moved = king || !(tw?.id === 'wheel' || tw?.id === 'cloud');
   for (let k = 1; k <= maxWaves; k++) {
-    const groups = findGroups(B, k === 1 ? cell : -1, lv(gifts, 't4') * 2);
-    if (!groups.length) break;
+    // the thrown die keeps its extra weight only while it still sits on its own cell
+    const groups = groupsFor(B, k === 1 && !move ? cell : -1, lv(gifts, 't4') * 2, k === 1 && !move ? rainbow : rules);
+    if (!groups.length) {
+      if (moved) break;
+      // the island moves once, after the throw has settled; what it brings together chains on
+      moved = true;
+      move = { at: waves.length, cells: [] };
+      const rings = tw!.id === 'wheel' ? tw!.cells.map((w) => RING[w]!) : [ROW_CELLS[tw!.row]!];
+      for (const ring of rings) {
+        const live = ring.filter((i) => B[i]! >= EMPTY);
+        const was = live.map((i) => B[i]!);
+        live.forEach((i, n) => {
+          const to = live[(n + 1) % live.length]!;
+          B[to] = was[n]!;
+          if (was[n]! >= 0) move!.cells.push({ from: i, to, v: was[n]! });
+        });
+      }
+      if (tw!.id === 'cloud') twist = { ...tw!, row: (tw!.row + 1) % ROWS.length };
+      k--;
+      continue;
+    }
     const popped: Wave['popped'] = [];
     let waveChips = 0;
     for (const g of groups) {
-      const sp = B[g[0]!]!;
+      const sp = g.sp ?? B[g[0]!]!;
       let fam = 0;
       for (const i of g) {
         let c = cfg.base * Math.pow(cfg.pw, lv(gifts, `pw${sp}`));
@@ -218,9 +316,10 @@ export function simulate(isl: Pick<Island, 'board' | 'buds' | 'petals' | 'star'>
         if (NB[i]!.some((j) => B[j] === FLOWER && isl.petals[isl.buds.indexOf(j)]! >= open)) c *= cfg.openBonus;
         if (lv(gifts, 'f5') && NB[i]!.some((j) => B[j] === FLOWER)) c *= cfg.near ** lv(gifts, 'f5');
         fam += c;
-        popped.push({ i, v: sp });
+        if (!popped.some((p) => p.i === i)) popped.push({ i, v: sp });
       }
       if (g.size >= 5) fam *= cfg.family ** lv(gifts, 't2');
+      if (leader === 'buu' && g.size >= 4) fam *= lead!.k;
       waveChips += fam * Math.max(1, Math.floor(g.size / 3));
       if (sp === 3 && g.size >= 4 && lv(gifts, 'p3')) {
         throwMult *= 1 + cfg.hug * lv(gifts, 'p3');
@@ -232,6 +331,7 @@ export function simulate(isl: Pick<Island, 'board' | 'buds' | 'petals' | 'star'>
     }
     waveChips *= k;
     if (k > 1) waveChips *= cfg.chain ** lv(gifts, 't1');
+    if (k > 1 && leader === 'usa') waveChips *= lead!.k;
     const petalUp: Wave['petalUp'] = [];
     isl.buds.forEach((b, n) => {
       let near = 0;
@@ -245,12 +345,7 @@ export function simulate(isl: Pick<Island, 'board' | 'buds' | 'petals' | 'star'>
     const near = new Set<number>();
     for (const p of popped) for (const j of NB[p.i]!) near.add(j);
     const wb: Bump[] = [];
-    for (const j of near) {
-      if (B[j]! < 0) continue;
-      const to = (B[j]! + 1) % F;
-      wb.push({ i: j, from: B[j]!, to });
-      B[j] = to;
-    }
+    for (const j of near) turn(j, 1, wb);
     let ryu = -1;
     if (!didRyu && lv(gifts, 'p5')) {
       const f = popped.find((p) => p.v === 5);
@@ -286,17 +381,24 @@ export function simulate(isl: Pick<Island, 'board' | 'buds' | 'petals' | 'star'>
   if (cfg.team !== 1) chips = Math.round(chips * teamMult(gifts, cfg));
   // every ぱお that hopped into the crown makes all later てん grow
   if (cfg.crown && ctx.crowns) chips = Math.round(chips * (1 + cfg.crown * ctx.crowns));
-  return { B, after, petals, bumped, waves, chips, pops, bonusThrow, kingUp, throwMult, watered, hugs };
+  return { B, after, petals, bumped, waves, chips, pops, bonusThrow, kingUp, throwMult, watered, hugs, move, twist, bounced };
 }
 
 /** What the aim preview, the bots and the run itself pass to `simulate`. */
-export const contextOf = (S: RunState, cfg: Config = CFG): SimContext => ({ gifts: S.gifts, first: S.isl.thrown === 0, crowns: S.kingMult - 1, cfg });
+export const contextOf = (S: RunState, cfg: Config = S.cfg ?? CFG): SimContext => ({ gifts: S.gifts, first: S.isl.thrown === 0, crowns: S.kingMult - 1, cfg, leader: S.leader ?? null });
 
 /** The spots where this die would pop something: the page lights them, so nobody has to hunt. */
-export function popSpots(isl: Pick<Island, 'board'>, v: number, gifts: Gifts): number[] {
+export function popSpots(isl: Pick<Island, 'board'> & Partial<Island>, v: number, gifts: Gifts, leader: string | null = null): number[] {
   const out: number[] = [];
+  if (isl.twist || leader) {
+    // one rule for "does it pop": the throw itself
+    for (let c = 0; c < N; c++) {
+      if (canPlace(isl.board[c]!) && simulate(isl as Island, c, v, false, { gifts, leader }).pops) out.push(c);
+    }
+    return out;
+  }
   for (let c = 0; c < N; c++) {
-    if (isl.board[c] === FLOWER) continue;
+    if (!canPlace(isl.board[c]!)) continue;
     const B = isl.board.slice();
     B[c] = v;
     for (const j of NB[c]!) if (B[j]! >= 0) B[j] = (B[j]! + 1) % F;
@@ -353,22 +455,42 @@ function quickPops(board: readonly number[], cell: number, v: number): number {
 
 // ---------------------------------------------------------------- a run
 
-export function createRun({ seed = 1, cfg = CFG, team = [] }: RunOptions = {}): Run {
+export function createRun({ seed = 1, cfg: base = CFG, team = [], leader = null, stake = 0, map = false, force = null, first = false }: RunOptions = {}): Run {
+  const staked = stakeCfg(base, stake), cfg = first ? { ...staked, goals: [FIRST_GOAL, ...staked.goals.slice(1)] } : staked;
+  const mapRand = rng(seed * 32452843 + 7), twistRand = rng(seed * 49979687 + 13);
   const starRand = rng(seed * 613 + 29), boardRand = rng(seed * 7919 + 11), handRand = rng(seed * 104729 + 5), giftRand = rng(seed * 15485863 + 3);
   const S: RunState = {
     seed, gifts: {}, order: [], island: 0, hearts: cfg.hearts, phase: 'play', isl: null as unknown as Island, hand: [], offer: [],
     score: 0, banks: 0, bestBloom: 1, cleared: 0, kingMult: 1, over: false, win: false, throwsUsed: 0, history: [], lost: null,
-  };
+  } as unknown as RunState;
+  // only what a run uses is stored, so that a plain run has the same state as before
+  Object.defineProperty(S, 'cfg', { value: cfg });
+  if (leader) S.leader = leader;
+  if (stake) S.stake = stake;
+  if (map) Object.assign(S, { map: [], visited: [] });
   // a starting team, for later rounds: owned before the first island, not part of the shelf's five
   for (const id of team) S.gifts[id] = lv(S.gifts, id) + 1;
 
   /** A species number; "よく でる" tilts it. */
   function draw(rand: () => number): number {
+    const l0 = leader ? LEADERS[leader]! : null;
+    if (l0 && l0.more && rand() < l0.more) return l0.sp;
     for (let s = 0; s < F; s++) {
       const l = S.gifts[`mo${s}`];
       if (l && rand() < cfg.moreP * l) return s;
     }
     return Math.floor(rand() * F);
+  }
+  const rulesNow = (): Rules => ({ leader });
+  /** Pieces stand inside the garden, away from the flowers and from each other. */
+  function place(n: number, taken: number[]): number[] {
+    const out: number[] = [];
+    for (let it = 0; it < 500 && out.length < n; it++) {
+      const i = Math.floor(twistRand() * N);
+      if (NB[i]!.length < 4 || taken.includes(i) || out.includes(i) || out.some((j) => NB[j]!.includes(i))) continue;
+      out.push(i);
+    }
+    return out;
   }
   /** A refill never hands out a free pop: every chain comes from a throw. */
   function fill(B: number[], cells: readonly number[]): void {
@@ -376,7 +498,7 @@ export function createRun({ seed = 1, cfg = CFG, team = [] }: RunOptions = {}): 
       const v = draw(boardRand);
       for (let k = 0; k < F; k++) {
         B[i] = (v + k) % F;
-        if (!findGroups(B).some((g) => g.includes(i))) break;
+        if (!groupsFor(B, -1, 0, rulesNow()).some((g) => g.includes(i))) break;
       }
     }
   }
@@ -385,19 +507,33 @@ export function createRun({ seed = 1, cfg = CFG, team = [] }: RunOptions = {}): 
     while (h.length < 3) h.push(draw(handRand));
     for (let k = 0; k < 3; k++) if (h[0] === h[1] && h[1] === h[2]) h[2] = (h[2]! + 1 + k) % F;
   }
-  function newIsland(king = false, small = false): void {
+  function newIsland(king = false, small = false, pick: MapChoice | null = null): void {
     const { gifts } = S, old = S.isl as Island | null;
     const buds = BUD_CELLS.slice(0, king ? cfg.buds : cfg.buds + lv(gifts, 'f0'));
     const board = new Array<number>(N).fill(EMPTY);
     for (const b of buds) board[b] = FLOWER;
-    fill(board, [...Array(N).keys()].filter((i) => board[i] !== FLOWER));
+    // a retry keeps the island it lost: same twist, new board
+    const id: TwistId | null = king ? null : pick ? pick.twist : force && S.island ? (force as TwistId) : (old?.twist?.id ?? null);
+    const rocks = king || !cfg.rocks ? [] : place(cfg.rocks, BUD_CELLS);
+    for (const i of rocks) board[i] = ROCK;
+    let twist: Island['twist'] = null;
+    if (id) {
+      const d = TWISTS[id];
+      const cells = id === 'cloud' ? [] : place(d.n, [...BUD_CELLS, ...rocks]);
+      twist = { id, cells, row: 0 };
+      if (id === 'mush') for (const i of cells) board[i] = MUSH;
+      if (id === 'wheel') for (const i of cells) board[i] = WHEEL;
+    }
+    S.isl = null as unknown as Island;
+    fill(board, [...Array(N).keys()].filter((i) => board[i] === EMPTY));
     const start = 1 + 2 * lv(gifts, 'f1');
     const keep = lv(gifts, 'f4') && old ? old.petals : [];
     const petals = buds.map((_, i) => Math.min(i < cfg.buds ? capOf(gifts, cfg) : cfg.smallCap, Math.max(start, Math.ceil((keep[i] ?? 0) * cfg.keep))));
-    const star = king ? -1 : (Math.floor(starRand() * F) + S.island) % F;
+    const drawn = king ? -1 : (Math.floor(starRand() * F) + S.island) % F;
+    const star = king ? -1 : pick ? pick.star : (map && old?.twist ? old.star : drawn);
     S.isl = {
-      board, buds, petals, star, bank: 0, throwsLeft: king ? 1 : cfg.throws + cfg.more * lv(gifts, 't0'), thrown: 0, extra: 0, king, small,
-      goal: king ? 0 : cfg.goals[S.island]!, twist: null,
+      board, buds, petals, star, bank: 0, throwsLeft: king ? 1 : cfg.throws + cfg.more * lv(gifts, 't0') + (leader === 'nyan' ? LEADERS.nyan!.k : 0), thrown: 0, extra: 0, king, small,
+      goal: king ? 0 : Math.round((cfg.goals[S.island]! * (twist && S.island ? TWISTS[twist.id].goal[S.island - 1]! : 1)) / 100) * 100, twist,
     };
     S.hand = [];
     drawHand();
@@ -411,16 +547,16 @@ export function createRun({ seed = 1, cfg = CFG, team = [] }: RunOptions = {}): 
     const isl = S.isl, values = [...new Set(S.hand)];
     const score = (): number => {
       let ok = 0;
-      for (const v of values) for (let c = 0; c < N; c++) if (isl.board[c] !== FLOWER) ok += quickPops(isl.board, c, v);
+      for (const v of values) for (let c = 0; c < N; c++) if (canPlace(isl.board[c]!)) ok += quickPops(isl.board, c, v);
       return ok;
     };
-    const goal = values.length * 5 * (N - isl.buds.length) * 0.97;
+    const goal = values.length * 5 * isl.board.filter(canPlace).length * 0.97;
     let cur = score();
     for (let it = 0; it < 400 && cur < goal; it++) {
       const i = Math.floor(boardRand() * N), old = isl.board[i]!;
-      if (old === FLOWER) continue;
+      if (old < 0) continue;
       isl.board[i] = (old + 1 + Math.floor(boardRand() * (F - 1))) % F;
-      if (findGroups(isl.board).length) {
+      if (groupsFor(isl.board, -1, 0, rulesNow()).length) {
         isl.board[i] = old;
         continue;
       }
@@ -439,7 +575,7 @@ export function createRun({ seed = 1, cfg = CFG, team = [] }: RunOptions = {}): 
     const partner = cfg.mixOffer ? open.filter((g) => S.order.some((id) => teamIdOf(id) === teamIdOf(g.id))) : open.filter((g) => (g.sp >= 0 && mine.has(g.sp)) || S.order.some((id) => GIFT[id]!.cat === g.cat && g.sp < 0));
     if (partner.length) out.push(take(partner).id);
     const rest = open.filter((g) => !out.includes(g.id));
-    while (out.length < 3 && rest.length) {
+    while (out.length < (cfg.offerN ?? 3) && rest.length) {
       const g = take(rest);
       if (out.some((id) => GIFT[id]!.cat === g.cat) && rest.length > 3) continue;
       out.push(g.id);
@@ -459,6 +595,12 @@ export function createRun({ seed = 1, cfg = CFG, team = [] }: RunOptions = {}): 
       S.gifts[id] = lv(S.gifts, id) + 1;
       S.order.push(id);
       S.offer = [];
+      if (map && S.island < cfg.islands) {
+        S.map = makeMap();
+        S.phase = 'map';
+        ev.push({ t: 'map', choices: S.map!.slice() });
+        return ev;
+      }
       if (S.island >= cfg.islands) {
         newIsland(true);
         ev.push({ t: 'island', king: true });
@@ -468,16 +610,30 @@ export function createRun({ seed = 1, cfg = CFG, team = [] }: RunOptions = {}): 
       }
       return ev;
     }
+    if (c.type === 'isle') {
+      const pick = S.phase === 'map' ? S.map![c.i] : null;
+      if (!pick) return null;
+      S.visited!.push(pick.twist);
+      S.map = [];
+      newIsland(false, false, pick);
+      ev.push({ t: 'island', n: S.island });
+      return ev;
+    }
     if (c.type !== 'throw' || (S.phase !== 'play' && S.phase !== 'king')) return null;
     const isl = S.isl, king = isl.king, slot = c.slot | 0, v = king ? S.kingV : S.hand[slot];
-    if (!(c.cell >= 0 && c.cell < N) || isl.board[c.cell] === FLOWER || v === undefined) return null;
+    if (!(c.cell >= 0 && c.cell < N) || !canPlace(isl.board[c.cell]!) || v === undefined) return null;
     const r = simulate(isl, c.cell, v, king, contextOf(S, cfg));
     S.throwsUsed++;
     isl.thrown++;
     isl.throwsLeft--;
     S.kingMult += r.kingUp;
-    ev.push({ t: 'throw', cell: c.cell, v, king, slot, bumped: r.bumped, after: r.after });
-    for (const w of r.waves) ev.push({ t: 'wave', ...w });
+    ev.push({ t: 'throw', cell: c.cell, v, king, slot, bumped: r.bumped, after: r.after, ...(r.bounced.length ? { bounced: r.bounced } : {}) });
+    r.waves.forEach((w, n) => {
+      if (r.move && r.move.at === n) ev.push({ t: 'move', cells: r.move.cells });
+      ev.push({ t: 'wave', ...w });
+    });
+    if (r.move && r.move.at === r.waves.length) ev.push({ t: 'move', cells: r.move.cells });
+    isl.twist = r.twist;
     isl.board = r.B;
     isl.petals = r.petals;
     isl.bank += r.chips;
@@ -532,6 +688,18 @@ export function createRun({ seed = 1, cfg = CFG, team = [] }: RunOptions = {}): 
     S.over = true;
     S.phase = 'over';
     ev.push({ t: 'over', win: false, score: S.score, ...S.lost });
+  }
+
+  /** Two islands not yet visited, each with its own favourite animal. */
+  function makeMap(): MapChoice[] {
+    const pool = (Object.keys(TWISTS) as TwistId[]).filter((t) => !S.visited!.includes(t));
+    const stars = [0, 1, 2, 3, 4, 5];
+    const out: MapChoice[] = [];
+    while (out.length < 2) {
+      const twist = pool.splice(Math.floor(mapRand() * pool.length), 1)[0]!;
+      out.push({ twist, star: stars.splice(Math.floor(mapRand() * stars.length), 1)[0]! });
+    }
+    return out;
   }
 
   /** Everything the run built, all at once. */

@@ -12,7 +12,7 @@ export const PARTY = ['#ff4d8d', '#ffd23a', '#38d0ff', '#7ee04a', '#b07cff', '#f
 
 const CELL = 128;
 const COLS = 4, ROWS = 4;
-export const SPRITES = { confetti: 0, star: 1, spark: 2, puff: 3, halo: 4, pad: 5, padGold: 6, bubble: 7, petal: 8, glow: 9, dot: 10, note: 11, heart: 12, x1: 13, x2: 14 } as const;
+export const SPRITES = { confetti: 0, star: 1, spark: 2, puff: 3, halo: 4, pad: 5, padGold: 6, bubble: 7, petal: 8, glow: 9, dot: 10, note: 11, heart: 12, x1: 13, x2: 14, arrow: 15 } as const;
 export type SpriteName = keyof typeof SPRITES;
 
 function starPath(x: CanvasRenderingContext2D, R: number, r: number, n: number): void {
@@ -140,6 +140,22 @@ const paintAtlas: PaintFn = (x) => {
   });
   cell('x1', () => badge(x, `×${CFG.pw}`, '#e2407c'));
   cell('x2', () => badge(x, `×${CFG.pw ** 2}`, '#7a3cf0'));
+  cell('arrow', () => {
+    x.beginPath();
+    x.moveTo(-50, 12);
+    x.quadraticCurveTo(-26, -26, 10, -18);
+    x.lineTo(8, -42);
+    x.lineTo(54, -2);
+    x.lineTo(12, 34);
+    x.lineTo(10, 12);
+    x.quadraticCurveTo(-18, 6, -30, 30);
+    x.closePath();
+    x.lineJoin = 'round';
+    x.lineWidth = 16;
+    x.strokeStyle = '#3b2470';
+    x.stroke();
+    x.fill();
+  });
   cell('note', () => {
     x.beginPath();
     x.ellipse(-16, 34, 22, 16, -0.4, 0, 7);
@@ -246,6 +262,9 @@ export class Billboards {
   }
   get count(): number {
     return this.n;
+  }
+  get object(): THREE.Object3D {
+    return this.t.mesh;
   }
 
   private spawn(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, g: number, drag: number, size: number, life: number, age: number, vr: number, flip: number, color: string, home = -1, rot = this.r(0, 6)): void {
@@ -358,6 +377,9 @@ export class Rings {
   }
   clear(): void {
     for (const w of this.waves) w.age = w.life;
+  }
+  get object(): THREE.Object3D {
+    return this.t.mesh;
   }
   begin(): void {
     this.t.mesh.count = 0;

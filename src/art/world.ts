@@ -590,6 +590,9 @@ export class Clouds {
   setTheme(T: Theme): void {
     this.tint.set(T.cloud);
   }
+  get object(): THREE.Object3D {
+    return this.mesh;
+  }
   /** Back to where they were at first: the same seed gives the same picture. */
   reset(): void {
     this.list.forEach((c, i) => (c.x = this.home[i]!));

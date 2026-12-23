@@ -10,6 +10,8 @@ export interface Cell {
 /** A connected family of equal creatures; `size` can count the thrown die more than once. */
 export interface Group extends Array<number> {
   size: number;
+  /** Set when candy plates or the ぱお leader are in play: the family's species. */
+  sp?: number;
 }
 
 export type GiftCat = 'power' | 'more' | 'self' | 'flower' | 'throw';
@@ -66,6 +68,20 @@ export interface Config {
   /** A lost run also ends with the King (with a small circle). */
   kingForAll: boolean;
   noPrime?: boolean;
+  /** Stake ladder. */
+  rocks?: number;
+  offerN?: number;
+}
+export interface Twist {
+  id: import('./ext-data.ts').TwistId;
+  /** Ice and candy: plates under creatures. Mushroom and pinwheel: blocked cells. */
+  cells: number[];
+  /** The cloud's row. */
+  row: number;
+}
+export interface MapChoice {
+  twist: import('./ext-data.ts').TwistId;
+  star: number;
 }
 
 export interface Island {
@@ -83,8 +99,7 @@ export interface Island {
   /** The King of a lost run: a circle of 7 cells instead of 19. */
   small: boolean;
   goal: number;
-  /** Room for one twist per island type (a frozen creature, a cake ...); none exist yet. */
-  twist: string | null;
+  twist: Twist | null;
 }
 
 export interface Bump {
@@ -116,6 +131,12 @@ export interface SimResult {
   watered: number;
   /** ぶう families that hugged (gift p3). */
   hugs: number;
+  /** Pinwheel or cloud: after `at` waves these creatures slid. */
+  move: { at: number; cells: { from: number; to: number; v: number }[] } | null;
+  /** The twist after the throw (the cloud moved on). */
+  twist: Twist | null;
+  /** Mushrooms that bounced. */
+  bounced: number[];
 }
 export interface SimContext {
   gifts: Gifts;
@@ -123,6 +144,7 @@ export interface SimContext {
   /** ぱお that already hopped into the crown. */
   crowns?: number;
   cfg?: Config;
+  leader?: string | null;
 }
 
 export interface HistoryRow {
@@ -136,7 +158,7 @@ export interface HistoryRow {
   win: boolean;
 }
 
-export type Phase = 'play' | 'king' | 'gift' | 'over';
+export type Phase = 'play' | 'king' | 'gift' | 'map' | 'over';
 export interface RunState {
   seed: number;
   gifts: Gifts;
@@ -160,6 +182,13 @@ export interface RunState {
   history: HistoryRow[];
   /** Where the run was lost; the King comes anyway. */
   lost: { island: number; short: number; goal: number; total: number } | null;
+  /** Not enumerable: the config with the stake rows applied. */
+  cfg?: Config;
+  leader?: string;
+  stake?: number;
+  /** The two islands to choose from while phase is 'map'. */
+  map?: MapChoice[];
+  visited?: string[];
 }
 
 export interface RunOptions {
@@ -167,14 +196,25 @@ export interface RunOptions {
   cfg?: Config;
   /** Gifts owned from the start (starting teams, a later round). */
   team?: readonly string[];
+  leader?: string | null;
+  /** 0..8 */
+  stake?: number;
+  /** Choose between two twisted islands after each gift; off = the game as it is. */
+  map?: boolean;
+  /** Tests and a daily island: the same twist on islands 2..5. */
+  force?: string | null;
+  /** The very first run of a player: its first island has a lower goal. */
+  first?: boolean;
 }
 
-export type Command = { type: 'throw'; slot: number; cell: number } | { type: 'gift'; i: number };
+export type Command = { type: 'throw'; slot: number; cell: number } | { type: 'gift'; i: number } | { type: 'isle'; i: number };
 
 export type GameEvent =
   | { t: 'island'; king?: boolean; small?: boolean; n?: number }
-  | { t: 'throw'; cell: number; v: number; king: boolean; slot: number; bumped: Bump[]; after: number[] }
+  | { t: 'throw'; cell: number; v: number; king: boolean; slot: number; bumped: Bump[]; after: number[]; bounced?: number[] }
   | ({ t: 'wave' } & Wave)
+  | { t: 'move'; cells: { from: number; to: number; v: number }[] }
+  | { t: 'map'; choices: MapChoice[] }
   | { t: 'result'; chips: number; pops: number; mult: number; waves: number; bank: number; petals: number[]; watered: number; crowns: number }
   | { t: 'bonus' }
   | { t: 'refill'; cells: number[]; board: number[] }

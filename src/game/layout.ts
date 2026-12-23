@@ -32,6 +32,10 @@ export class Layout {
   readonly hx = 3.14;
   readonly cells = CELLS.map((c) => ({ x: 0, z: 0, r: c.r, i: c.i }));
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 1, 200);
+  /** Title: the cast stands between these heights (px); 0 = the first visit, nothing below but a button. */
+  liftNow = 0;
+  homeFrom = 0;
+  homeTo = 0;
   private readonly play: CamView = { e: 0.88, ty: 0.3, dist: 30, off: 0 };
   private readonly title: CamView = { e: 0.42, ty: 0.9, dist: 30, off: 0 };
   private readonly v = new THREE.Vector3();
@@ -71,10 +75,11 @@ export class Layout {
     const a = this.screenOf(0, DIE.h, -3 * this.dz - 0.4).y, b = this.screenOf(0, 0, 3 * this.dz + 0.45).y;
     play.off = (a + b) / 2 - (this.top + avail / 2);
     // title: lower and closer, the cast in front
-    title.dist = H / 2 / (Math.min(W / 6.25, H / 9.2) * TAN);
+    const room = this.homeTo - this.homeFrom;
+    title.dist = H / 2 / (Math.min(W / 6.25, room > 0 ? room / 3.9 : H / 9.2) * TAN);
     title.off = 0;
     this.aim(title);
-    title.off = this.screenOf(0, 0, 1.2).y - H * 0.655;
+    title.off = room > 0 ? this.screenOf(0, 0, 2.75).y - this.homeTo : this.screenOf(0, 0, 1.2).y - H * 0.655;
     return Math.abs(old - this.dz) > 1e-4;
   }
 
@@ -90,6 +95,7 @@ export class Layout {
 
   /** `mix` 0 = title, 1 = play; `lift` moves the island up (px); shake is sideways in cells. */
   setCamera(mix: number, zoom: number, lift: number, shakeX: number, shakeY: number): void {
+    this.liftNow = lift;
     const m = ease(mix), { play, title } = this;
     this.aim({ e: lerp(title.e, play.e, m), ty: lerp(title.ty, play.ty, m), dist: lerp(title.dist, play.dist, m) * (1 - zoom), off: lerp(title.off, play.off, m) + lift + shakeY });
     this.camera.position.x += shakeX;
