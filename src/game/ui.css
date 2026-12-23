@@ -131,7 +131,7 @@
 .k-pause button b { display: block; font-size: 15px; }
 
 @media (max-height: 600px) { .k-card { height: clamp(88px, 18vh, 100px); } .k-gifts { gap: 7px; } .k-card .txt { font-size: 16px; } }
-@media (max-width: 350px) { .k-card .txt { font-size: 14px; } .k-shelf { gap: 1px; } .k-shelf span.got { width: 27px; } .k-shelf span { width: 17px; } .k-shelf span img { width: 28px; height: 28px; } }
+@media (max-width: 350px) { .k-card .txt { font-size: 14px; } .k-shelf { gap: 1px; } .k-shelf span.got { width: 27px; } .k-shelf span { width: 17px; } .k-shelf span img { width: 28px; height: 28px; } .k-shelf em { font-size: 15px; padding: 0 4px; } .k-shelf em + span.boss { width: 0; overflow: hidden; } }
 @media (prefers-reduced-motion: reduce) { .k-ui *, .k-logo span { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
 
 /* a frozen picture (tests) shows sheets and cards where they end up */

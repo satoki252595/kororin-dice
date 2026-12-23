@@ -1,13 +1,10 @@
-// Keeps the scene busy for about a second, for the frame-time probe: taps and one drag.
-export async function busy(page, { width, height }) {
-  for (let i = 0; i < 4; i++) {
-    await page.touchscreen.tap(width * (0.2 + 0.6 * Math.random()), height * (0.35 + 0.5 * Math.random()));
-    await page.waitForTimeout(90);
-  }
-  await page.mouse.move(width * 0.3, height * 0.6);
-  await page.mouse.down();
-  await page.mouse.move(width * 0.7, height * 0.7, { steps: 10 });
-  await page.mouse.move(width * 0.5, height * 0.4, { steps: 10 });
-  await page.mouse.up();
-  await page.waitForTimeout(150);
+// The busiest moment again and again, for the frame-time probe: the King slams the island, chains
+// run, the whole crowd jumps up and the fireworks go off (about 9 seconds per round).
+export async function busy(page) {
+  await page.evaluate(() => {
+    const d = window.__dbg, s = d.state();
+    if (s.phase === 'play' && s.corePhase === 'king' && s.ready) d.act({ type: 'throw', slot: 1, cell: 19 });
+    else if (s.phase === 'over' || s.corePhase !== 'king') if (s.phase !== 'show') d.jump(6);
+  });
+  await page.waitForTimeout(250);
 }

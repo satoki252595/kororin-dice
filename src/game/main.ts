@@ -1,5 +1,6 @@
 /** Wires the shell, the rules, the stage and the screens together. */
 import manifest from '../audio/manifest.json';
+import { Portraits } from '../art/portraits';
 import { bootGame, GAME, type App, type AudioManifest, type FrameInfo, type Game, type GameRect, type PointerHandlers } from '../shell';
 import { botMove } from '../sim/bots';
 import { GIFTS, rng } from '../sim/core';
@@ -166,6 +167,8 @@ class Kororin implements Game {
       this.bot = name ? { name, wait: 0.4, m: 0, r: rng(this.show.seed + 99) } : null;
       return name;
     },
+    /** The cast as one big picture, for the icons (tools/release/icon-art.mjs). */
+    cast: () => new Portraits(this.view.renderer, this.app.repaints, 512).canvas.toDataURL(),
     /** The command a bot would give now, without giving it. */
     advise: (name = 'human:match') => botMove(name, this.show.S, rng(this.show.S.throwsUsed + 7), this.show.S.throwsUsed),
     gifts: () => GIFTS.map((g) => ({ id: g.id, text: giftText(g.id), icon: this.art.icon(g.id) })),

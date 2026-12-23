@@ -1,8 +1,19 @@
 # はなころダイス (kororin-dice)
 
-A turn-based team builder for phones, on a bright floating 3D island (three.js 0.170.0). This repository holds the foundation
-(phone shell, sound pipeline, offline and release tooling, test harness) and a demo scene that
-uses all of it. The game itself comes next and replaces `src/demo/` and `src/sim/demo.ts`.
+A turn-based team builder for phones on bright floating 3D islands (three.js 0.170.0): flick a die
+creature onto the island, its neighbours roll on, families of three pop, flowers multiply the
+points. Six animals are six ways to play; the giant King ends every run.
+
+| Where | What |
+|---|---|
+| `src/sim/core.ts` | the rules: pure, seeded, configurable (`DESIGN` = the brief, `CFG` = this game) |
+| `src/sim/bots.ts` | players of every kind for balance, tests and `__dbg.bot(name)` |
+| `src/game/director.ts` | owns the run, plays the events of the rules as a show |
+| `src/game/view.ts`, `gags.ts` | the 3D stage; what the creatures do when a gift works |
+| `src/game/ui.ts`, `giftart.ts` | HUD, gift cards with moving pictures, result |
+| `src/art/` | cast, islands, flowers, effects: instanced, at most 21 draw calls |
+| `src/shell/` | phone shell: loop, sound, save, offline, pause |
+| `tests/design/` | the design core of the brief; `tests/parity/` plays 240 runs against it |
 
 ```
 nix develop            # Node 22 (or use your own)
@@ -16,13 +27,15 @@ npm run build && npm run serve     # production build on http://localhost:8080
 | `npm run typecheck`, `npm test` | strict TypeScript, unit tests, purity of `src/sim/` |
 | `npm run smoke` | production build in WebKit and Chromium at 375x549, 402x714, 440x796 |
 | `npm run bots`, `npm run bots:selftest` | bot games against `tools/bots/gates.json` |
+| `node tools/bots/tune.mjs --set='{"near":6}'` | win rate of the six themes under changed numbers |
 | `npm run shots` | labelled screenshots (`tools/scenes.mjs`) into `.scratch/shots/` |
 | `npm run frametime` | frame times with a slowed CPU |
 | `npm run audio`, `audio:check`, `audio:proof` | render the sound, check the files, measure the mix |
 | `npm run icons`, `npm run licenses` | icons and social card, `LICENSES.md` |
 | `npm run rehearse` | update, offline, broken release, rollback on one origin |
 
-`src/shell/app.ts` wires everything; a game supplies one `Game` object (see `src/demo/main.ts`).
+`src/shell/app.ts` wires everything; the game supplies one `Game` object (`src/game/main.ts`).
+Debug: `?dbg=1`, then `__dbg.jump(1..6)`, `.bot(name)`, `.grant([ids])`, `.offer([3 ids])`, `.act(cmd)`, `.state()`.
 Browsers for the tests: `npx playwright install chromium webkit`. Rendering sound needs `ffmpeg`.
 
 Nothing is published: the Pages workflow is manual and switched off. Licences: `LICENSES.md`.

@@ -103,6 +103,8 @@ export class View {
   power: number[] = [0, 0, 0, 0, 0, 0];
   /** The King of a lost run is smaller. */
   kingSize = KING_SIZE;
+  /** The King goes to the middle of the island. */
+  kingHome = false;
   /** Golden fire behind the thrown die. */
   blaze = false;
   title = true;
@@ -365,21 +367,23 @@ export class View {
   private hop(v: number, from: THREE.Vector3, to: THREE.Vector3, T: number, size: number): void {
     this.flyers.push({
       v, x: from.x, y: from.y, z: from.z, vx: (to.x - from.x) / T, vy: (to.y - from.y) / T + 7.5 * T, vz: (to.z - from.z) / T,
-      va: 9, ang: 0, age: 0, life: T, size, flash: 0.3, stay: false, axis: X_AXIS,
+      va: (Math.PI * 2) / T, ang: 0, age: 0, life: T, size, flash: 0.3, stay: false, axis: X_AXIS,
     });
   }
   /** A creature hops into the crown at the end of the shelf. */
   toCrown(v: number, x: number, z: number, delay: number): void {
     const to = this.layout.worldAt(this.crownAt.x, this.crownAt.y, 2.5);
-    if (to) this.later(delay, () => this.hop(v, new THREE.Vector3(x, 0.6, z), to, 0.55, 0.7));
+    if (to) this.later(delay, () => this.hop(v, new THREE.Vector3(x, 0.6, z), to, 0.75, 1));
+    // a puff of gold where the crown is
+    if (to) this.later(delay + 0.72, () => this.parts.burst('star', to.x, to.y, to.z, { n: 4, speed: 1.6, up: 2, size: 0.4, life: 0.5, gravity: 2, colors: ['#fff36b', '#ffffff'] }));
   }
   /** Where the crown of the shelf is on the screen (the HUD tells). */
   crownAt = { x: 220, y: 30 };
   /** A creature brings something to a place in the hand. */
   toHand(v: number, x: number, z: number, slot: number, onArrive: () => void): void {
     const h = this.layout.hand(slot), to = this.layout.worldAt(h.x, h.y, 2);
-    if (to) this.hop(v, new THREE.Vector3(x, 0.6, z), to, 0.5, 1.1);
-    this.later(0.5, onArrive);
+    if (to) this.hop(v, new THREE.Vector3(x, 0.6, z), to, 0.8, 1.7);
+    this.later(0.8, onArrive);
   }
   /** A die from the hand goes up as a firework. */
   firework(slot: number, v: number, x: number, z: number): void {
@@ -461,6 +465,10 @@ export class View {
     if (k) {
       k.land += dt;
       k.flash = Math.max(0, k.flash - dt * 2.4);
+      if (this.kingHome) { // he hops to the middle, where the result card leaves room for him
+        k.x += (0 - k.x) * Math.min(1, dt * 4);
+        k.z += (0.4 - k.z) * Math.min(1, dt * 4);
+      }
     }
     for (const f of this.flowers) {
       f.shown = f.shown < f.petals ? Math.min(f.petals, f.shown + dt * Math.max(7, (f.petals - f.shown) * 9)) : f.petals;
@@ -840,7 +848,7 @@ export class View {
       const v = king ? this.kingHand : this.hand[s] ?? -1;
       if (king && s !== 1) continue;
       const h = L.hand(s), sel = king || s === this.selected, held = !!this.aim && sel;
-      const age = this.handAge[s]!, grow = king ? 1 : age < 0.4 ? 1 - Math.exp(-age * 9) * Math.cos(age * 18) : 1;
+      const age = this.handAge[s]!, grow = king ? 1 : age <= 0 ? 0 : age < 0.4 ? 1 - Math.exp(-age * 9) * Math.cos(age * 18) : 1;
       const wide = (king ? 150 : sel ? 104 : 82) * unit;
       let px = L.nearAt(h.x, h.y + (king ? 26 : 20) * unit, 9, this.P);
       this.parts.put(sel ? 'padGold' : 'pad', this.P.x, this.P.y, this.P.z, wide * px, wide * 0.72 * px, 0, '#ffffff');

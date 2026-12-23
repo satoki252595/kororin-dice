@@ -9,7 +9,6 @@ import { CreatureField, Crowns, DIE, encode, poseMatrix, SPECIES } from './cast'
 import { FlowerField } from './flowers';
 import { addLights } from './world';
 
-const S = 176;
 const MOODS = 4;
 /** Extra pictures in the last row: flowers with 1, 3, 5, 9 petals, a crown, an open 20. */
 export const EXTRA = { flower1: 0, flower3: 1, flower5: 2, flower9: 3, crown: 4, flower20: 5 } as const;
@@ -18,10 +17,14 @@ export type ExtraName = keyof typeof EXTRA;
 export class Portraits {
   readonly canvas: HTMLCanvasElement;
 
-  constructor(renderer: THREE.WebGLRenderer, repaints: Repaints) {
+  /** Side of one picture in the sheet, in px. */
+  private readonly S: number;
+
+  constructor(renderer: THREE.WebGLRenderer, repaints: Repaints, S = 176) {
+    this.S = S;
     const W = S * SPECIES.length, H = S * (MOODS + 1);
     const pixels = shoot(renderer, W, H);
-    this.canvas = repaints.paintedCanvas('portraits', W, H, (c) => c.putImageData(new ImageData(pixels, W, H), 0, 0), [S / 2, Math.round(S * 0.62)], () => undefined);
+    this.canvas = repaints.paintedCanvas(`portraits${S}`, W, H, (c) => c.putImageData(new ImageData(pixels, W, H), 0, 0), [S / 2, Math.round(S * 0.62)], () => undefined);
   }
   /** Draw a creature with its middle at (x, y); `size` is the height of the whole picture. */
   head(c: CanvasRenderingContext2D, v: number, mood: number, x: number, y: number, size: number, rot = 0, sx = 1, sy = 1): void {
@@ -31,6 +34,7 @@ export class Portraits {
     this.draw(c, EXTRA[name], MOODS, x, y, size, rot, 1, 1);
   }
   private draw(c: CanvasRenderingContext2D, col: number, row: number, x: number, y: number, size: number, rot: number, sx: number, sy: number): void {
+    const { S } = this;
     c.save();
     c.translate(x, y);
     if (rot) c.rotate(rot);

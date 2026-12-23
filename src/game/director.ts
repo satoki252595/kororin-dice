@@ -140,7 +140,7 @@ export class Director {
     view.star = isl.star;
     view.power = SPECIES.map((_, v) => lv(S.gifts, `pw${v}`));
     view.kingSize = isl.small ? 1.75 : 2.35;
-    view.blaze = false;
+    view.blaze = view.kingHome = false;
     const wait = now ? 0.02 : 0.5;
     this.takeFlowers(isl);
     for (let i = 0; i < N; i++) {
@@ -203,6 +203,7 @@ export class Director {
   }
   private work(id: string): void {
     this.ui.work(id);
+    if (id === 'p4') this.view.later(0.75, () => this.ui.work('crown')); // the ぱお are in the crown
     this.port.sfx('work');
   }
 
@@ -452,11 +453,11 @@ export class Director {
       else if (e.act?.type === 'roll' ? e.act.to !== v : e.v !== v) view.roll(i, v, e.x - 1, e.z, 0);
     }
     if (ev.some((e) => e.t === 'bonus')) {
-      ui.shout('もう いっとう！', { size: 36, tone: 'gold', life: 0.9, wait: true });
+      ui.shout('もう いっとう！', { size: 36, tone: 'gold', life: 1 });
       this.work('p2');
       if (!quick && !last) kitten(view, lastOf(view, waves, 2), slot, () => {
         view.handAge[slot] = 0;
-        port.sfx('refill');
+        port.sfx('pick');
       });
     }
     if (last) {
@@ -464,7 +465,8 @@ export class Director {
       return;
     }
     view.hand = [...S.hand];
-    view.handAge[slot] = 0;
+    // a die that the kitten brings appears when it arrives
+    view.handAge[slot] = !quick && ev.some((e) => e.t === 'bonus') ? -0.8 : 0;
     port.sfx('refill', { gain: 0.5 });
     ui.setLeft(isl.throwsLeft, S.hearts, false);
     // animals of a "よく でる" gift arrive with a sparkle
@@ -797,6 +799,7 @@ export class Director {
     this.rate = 1;
     this.rolling = false;
     view.handOn = false;
+    view.kingHome = true;
     view.lift = Math.min(o.win ? 120 : 90, view.layout.H * 0.15);
     const best = this.hooks.finished(S.score, o.win, S.cleared), isBest = S.score > best;
     this.hooks.save(null);

@@ -9,6 +9,8 @@ import { scenes } from './scenes.mjs';
 
 const engine = option('engine', 'chromium');
 const only = option('only');
+const [w, h] = option('size', '').split('x').map(Number);
+const sizes = w ? SIZES.filter((s) => s.width === w).concat(SIZES.some((s) => s.width === w) ? [] : [{ name: `${w}x${h}`, width: w, height: h, dpr: 2 }]) : SIZES;
 const out = path.resolve(ROOT, option('out', '.scratch/shots'), engine);
 fs.mkdirSync(out, { recursive: true });
 const { url, stop } = await serve();
@@ -16,7 +18,7 @@ const browser = await launch(engine);
 const made = [];
 try {
   await Promise.all(
-    SIZES.map(async (size) => {
+    sizes.map(async (size) => {
       for (const s of scenes) {
         if (only && s.label !== only) continue;
         const ctx = await openPhone(browser, size, { serviceWorkers: 'block' });
@@ -40,7 +42,7 @@ try {
       }
     }),
   );
-  const order = (a) => scenes.findIndex((s) => s.label === a.label) * 10 + SIZES.findIndex((s) => s.name === a.size);
+  const order = (a) => scenes.findIndex((s) => s.label === a.label) * 10 + sizes.findIndex((s) => s.name === a.size);
   made.sort((a, b) => order(a) - order(b));
   const page = await browser.newPage({ viewport: { width: 3 * 300 + 40, height: 800 } });
   const cells = made.map((m) => `<figure><img src="data:image/png;base64,${fs.readFileSync(m.file).toString('base64')}"><figcaption>${m.label} ${m.size}</figcaption></figure>`);
