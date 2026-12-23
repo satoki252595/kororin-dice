@@ -397,10 +397,21 @@ test('a damaged or outdated run never stops the title', async ({ page }) => {
     }, [real, bad] as const);
     await page.reload();
     await page.waitForFunction(() => window.__dbg);
+    // every word is written down: one that stands for a second can be missed by asking now and then
+    await page.evaluate(() => {
+      const w = window as unknown as { words: string[] };
+      w.words = [];
+      const look = (): void => {
+        const { word } = (window.__dbg!.state() as { ui: { word: string | null } }).ui;
+        if (word) w.words.push(word);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
     await startGame(page);
     await expect.poll(async () => (await state(page)).ready, JSON.stringify(bad)).toBe(true);
     expect((await state(page)).cmds).toBe(0);
-    await expect.poll(async () => (await state(page)).ui.word).toBe('あたらしい しまに なったよ');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { words: string[] }).words)).toContain('あたらしい しまに なったよ');
   }
 });
 
