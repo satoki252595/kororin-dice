@@ -5,9 +5,10 @@
  */
 import { JOY, SAD, SPECIES } from '../art/cast';
 import { KING_THEME, THEMES } from '../art/world';
-import { bloomOf, CFG, contextOf, createRun, EMPTY, FLOWER, KING_AREA, lv, N, openAt, popSpots, simulate } from '../sim/core';
+import { bloomOf, CFG, contextOf, createRun, EMPTY, FLOWER, KING_AREA, KING_SMALL, lv, N, openAt, popSpots, simulate, teamMult, teamOf } from '../sim/core';
 import type { Command, GameEvent, Gifts, Island, Run, RunState, Wave } from '../sim/types';
-import { full, partnerOf, short, workingIn } from './gifts';
+import { beforePop, kitten, lastOf, onLand, withPop } from './gags';
+import { full, short, workingIn } from './gifts';
 import { clamp } from './layout';
 import type { Ui } from './ui';
 import type { FlowerState, View } from './view';
@@ -18,6 +19,8 @@ export interface SoundPort {
   /** 0 = calm, 1 = fever. */
   heat(x: number): void;
   hitStop(ms: number): void;
+  /** The song: 'garden' while playing, 'menu' on the result. */
+  track(id: string): void;
 }
 export interface Progress {
   seed: number;
@@ -91,6 +94,7 @@ export class Director {
     this.onAgain = null;
     view.reset(seed);
     view.title = false;
+    this.port.track('garden');
     ui.closeSheet();
     ui.hideGifts();
     ui.clearWords();
@@ -134,6 +138,9 @@ export class Director {
     view.rays = 0;
     view.lift = 0;
     view.star = isl.star;
+    view.power = SPECIES.map((_, v) => lv(S.gifts, `pw${v}`));
+    view.kingSize = isl.small ? 1.75 : 2.35;
+    view.blaze = false;
     const wait = now ? 0.02 : 0.5;
     this.takeFlowers(isl);
     for (let i = 0; i < N; i++) {
@@ -154,10 +161,11 @@ export class Director {
     ui.setIsland({ goal: isl.goal, star: isl.star, king });
     ui.setLeft(isl.throwsLeft, S.hearts, king);
     ui.setTotals({ bank: this.bank, sum: bloomOf(this.petals) }, true);
-    this.port.heat(king || isl.throwsLeft === 1 ? 1 : 0);
+    view.crownAt = ui.crownAt();
+    this.warm();
     if (king) {
       view.rays = 0.55;
-      ui.setBig(S.banks * S.bestBloom, 'さいごの いっとう！ おうさまを なげて！', true);
+      ui.setBig(S.banks, 'さいごの いっとう！ おうさまを なげて！', true);
       view.later(wait + 0.3, () => {
         ui.shout('おうさま とうじょう！', { size: 34, tone: 'gold', life: 1.4 });
         this.port.sfx('king');
@@ -174,6 +182,11 @@ export class Director {
     this.showLit();
   }
 
+  /** The music gets hot when it matters: 60 % of the goal, the last die, the King. */
+  private warm(): void {
+    const isl = this.S.isl;
+    this.port.heat(isl.king || isl.throwsLeft === 1 || isl.bank * bloomOf(isl.petals) >= 0.6 * isl.goal ? 1 : 0);
+  }
   private takeFlowers(isl: Island): void {
     const open = openAt(this.S.gifts);
     this.view.flowers = isl.buds.map((cell, n): FlowerState => ({ cell, petals: isl.petals[n]!, shown: isl.petals[n]!, open: isl.petals[n]! >= open, joy: 0 }));
@@ -271,6 +284,7 @@ export class Director {
     ui.setLeft(S.isl === isl ? left : isl.throwsLeft, S.hearts, false);
     const bloom = ev.find((e) => e.t === 'bloom') as Of<'bloom'> | undefined;
     if (bloom) this.phase = 'show';
+    view.blaze = first && lv(gifts, 't3') > 0;
     view.throwDie(slot, v, cell, 0.32, () => this.land(cell, v, ev, { old, first, gifts, island, bloom, isl, slot }));
     this.finish = (quick) => this.endThrow(ev, isl, slot, quick);
     return true;
@@ -291,16 +305,18 @@ export class Director {
     view.parts.burst('puff', c.x, 0.15, c.z, { n: 10, speed: 2.6, up: 1, size: 0.42, life: 0.4, gravity: 1, colors: ['#ffffff', '#f2ffd8'] });
     view.kick(0.35);
     this.port.sfx('land', { pan: this.pan(c.x) });
+    view.blaze = false;
+    for (const id of onLand(view, v, cell, o.gifts, o.first)) this.work(id);
     t.bumped.forEach((b, i) => {
       const d = 0.05 + i * 0.022;
       view.roll(b.i, b.to, c.x, c.z, d);
       view.later(d + 0.16, () => this.port.sfx('flip', { step: b.to, gain: 0.6, pan: this.pan(view.layout.cells[b.i]!.x) }));
     });
-    const waves = ev.filter((e_): e_ is Of<'wave'> => e_.t === 'wave');
+    const waves = ev.filter((e_): e_ is Of<'wave'> => e_.t === 'wave'), all = this.share(ev);
     let d = 0.42;
     const board = t.after.slice();
     for (const w of waves) {
-      view.later(d, () => this.wave(w, waves.length, o.gifts, { thrownCell: cell, board: board.slice(), petals: this.petals, buds: o.isl.buds }));
+      view.later(d, () => this.wave(w, waves.length, o.gifts, all, { thrownCell: cell, board: board.slice(), petals: this.petals, buds: o.isl.buds }));
       d += Math.max(0.42, 0.62 - w.k * 0.035);
     }
     view.later(waves.length ? d - 0.04 : d, () => {
@@ -310,12 +326,17 @@ export class Director {
       if (o.bloom) view.later(0.12, () => this.playBloom(o.bloom!, ev, o.island));
     });
   }
+  /** What the team makes of every てん of this throw (all but the multiplier shouted at its end). */
+  private share(ev: readonly GameEvent[]): number {
+    const r = ev.find((e) => e.t === 'result') as Of<'result'>, sum = ev.reduce((a, e) => a + (e.t === 'wave' ? e.chips : 0), 0);
+    return sum ? r.chips / r.mult / sum : 1;
+  }
   private pan(x: number): number {
     return clamp(x / 5, -0.6, 0.6);
   }
 
   /** One pop with everything it does: leave, feed the flowers, turn the next ring. */
-  private wave(w: Wave, of: number, gifts: Gifts, o: { thrownCell: number; board: readonly number[]; petals: readonly number[]; buds: readonly number[] }): void {
+  private wave(w: Wave, of: number, gifts: Gifts, all: number, o: { thrownCell: number; board: readonly number[]; petals: readonly number[]; buds: readonly number[] }): void {
     const { view, ui, port } = this, cells = view.layout.cells;
     const n = w.popped.length, tier = n >= 14 ? 3 : n >= 7 ? 2 : 1;
     let cx = 0, cz = 0;
@@ -325,8 +346,10 @@ export class Director {
       cz += cells[p.i]!.z / n;
     }
     const busy = !!this.aim;
+    beforePop(view, w, gifts);
     view.later(0.17, () => {
       for (const p of w.popped) this.burst(p.i, p.v, tier);
+      withPop(view, w, gifts, { board: o.board, thrown: o.thrownCell, at: { x: cx, z: cz } });
       view.thump(cx, cz, 0.6 + tier * 0.3);
       view.kick(0.16 + tier * 0.2, tier * 0.014);
       port.sfx('pop', { step: Math.min(14, w.k - 1), pan: this.pan(cx) });
@@ -340,12 +363,13 @@ export class Director {
         });
       }
       if (!busy) {
-        const text = tier === 3 ? 'ころりん フィーバー！' : w.k > 1 ? `${w.k} れんさ！` : tier === 2 ? 'ぽぽぽーん！' : 'ぽん！';
+        const text = tier === 3 ? 'はなころ フィーバー！' : w.k > 1 ? `${w.k} れんさ！` : tier === 2 ? 'ぽぽぽーん！' : 'ぽん！';
         ui.shout(text, { size: 28 + tier * 7 + Math.min(4, w.k - 1) * 3, tone: tier === 3 ? 'hot' : tier === 2 || w.k > 2 ? 'gold' : 'white', life: 0.7 });
       }
       const at = view.layout.screenOf(cx, 1.2, cz);
-      ui.gain(`+${full(w.chips)}`, at.x, at.y);
-      this.bank += w.chips;
+      const chips = Math.round(w.chips * all);
+      ui.gain(`+${full(chips)}`, at.x, at.y);
+      this.bank += chips;
       this.feed(w.petalUp, cx, cz, gifts);
       ui.setTotals({ bank: this.bank, sum: bloomOf(this.petals) });
       workingIn(w, gifts, o).forEach((id, i) => view.later(i * 0.07, () => this.work(id)));
@@ -397,8 +421,10 @@ export class Director {
     this.rate = 1;
     this.bank = r.bank;
     const extra = r.petals.map((p, n) => ({ n, up: p - this.petals[n]!, to: p })).filter((u) => u.up > 0);
+    const waves = ev.filter((e): e is Of<'wave'> => e.t === 'wave');
     if (extra.length) {
-      this.feed(extra, 0, 0, S.gifts);
+      const from = lastOf(view, waves, 0);
+      this.feed(extra, from.x, from.z, S.gifts);
       if (r.watered < 0 && !quick && lv(S.gifts, 'p0')) this.work('p0');
     }
     this.petals = [...r.petals];
@@ -406,6 +432,7 @@ export class Director {
     if (r.mult > 1 && r.pops) {
       ui.shout(`てん ${r.mult}ばい！`, { size: 40, tone: 'gold', life: 0.8, wait: true });
       port.sfx('step', { step: 4 });
+      view.feel(JOY, 0.7);
       for (const id of ['t3', 't5', 'p3']) if (lv(S.gifts, id) && (id !== 't3' || isl.thrown === 1)) this.work(id);
     }
     if (!r.pops) {
@@ -427,6 +454,10 @@ export class Director {
     if (ev.some((e) => e.t === 'bonus')) {
       ui.shout('もう いっとう！', { size: 36, tone: 'gold', life: 0.9, wait: true });
       this.work('p2');
+      if (!quick && !last) kitten(view, lastOf(view, waves, 2), slot, () => {
+        view.handAge[slot] = 0;
+        port.sfx('refill');
+      });
     }
     if (last) {
       view.handAge[slot] = -9;
@@ -436,7 +467,14 @@ export class Director {
     view.handAge[slot] = 0;
     port.sfx('refill', { gain: 0.5 });
     ui.setLeft(isl.throwsLeft, S.hearts, false);
-    port.heat(isl.throwsLeft === 1 ? 1 : 0);
+    // animals of a "よく でる" gift arrive with a sparkle
+    for (let v = 0; v < 6; v++) {
+      const mine = lv(S.gifts, `mo${v}`) && !quick ? refill.cells.filter((i) => board[i] === v) : [];
+      if (mine.length < 2) continue;
+      this.work(`mo${v}`);
+      for (const i of mine) view.later(0.4, () => view.parts.burst('spark', view.layout.cells[i]!.x, 0.9, view.layout.cells[i]!.z, { n: 3, speed: 1.4, up: 2.4, size: 0.4, life: 0.5, gravity: 3, colors: ['#ffffff', SPECIES[v]!.rim] }));
+    }
+    this.warm();
     this.stamp++;
     this.showLit();
   }
@@ -544,7 +582,26 @@ export class Director {
         ui.closeSheet();
         this.enterIsland(true);
       };
-    } else view.later(0.35, () => this.showEnd(island + 1, lack, share));
+      return;
+    }
+    // no island is left to try, but the King still comes: nobody goes home without fireworks
+    this.phase = 'show';
+    view.handOn = false;
+    ui.setBig(b.total, `しま ${island + 1} の めあてまで あと ${full(lack)}`, true);
+    ui.shout(share > 0.7 ? 'おしい！' : 'もう ちょっと！', { size: 42, tone: 'white', life: 1.1 });
+    view.prepare(KING_THEME);
+    view.later(1.25, () => {
+      ui.shout('でも おうさまが くるよ！', { size: 34, tone: 'gold', life: 1 });
+      view.feel(JOY, 2);
+      view.rays = 0.5;
+      port.sfx('offer');
+    });
+    view.later(2.15, () => {
+      for (let c = 0; c < N; c++) view.launch(c, 0.3);
+      ui.hidePetals();
+      port.sfx('travel');
+    });
+    view.later(2.3, () => this.enterIsland(false));
   }
 
   // ---------------------------------------------------------------- gifts
@@ -566,7 +623,7 @@ export class Director {
     this.port.heat(0);
     this.port.sfx('offer');
     const toKing = S.island >= CFG.islands;
-    ui.showGifts(S.offer, S.offer.map((id) => partnerOf(id, S.order)), {
+    ui.showGifts(S.offer, S.order, {
       head: 'おくりものを ひとつ！',
       next: toKing ? 'つぎは おうさま じま！' : `つぎの めあて ${short(CFG.goals[S.island] ?? 0)}`,
     });
@@ -583,11 +640,16 @@ export class Director {
     this.hooks.gift(id);
     this.port.sfx('gift');
     this.phase = 'show';
+    const before = teamMult(Object.fromEntries(Object.entries(S.gifts).map(([k, n]) => [k, k === id ? n - 1 : n]))), after = teamMult(S.gifts);
     this.team = [...S.order];
     view.later(0.32, () => {
       ui.hideGifts();
       ui.setShelf(this.team, S.island);
       this.work(id);
+      if (after > before) {
+        ui.shout(`${SPECIES[teamOf(S.gifts).team]!.name} チーム ×${after}！`, { size: 38, tone: 'gold', life: 0.95 });
+        this.port.sfx('goal');
+      }
       for (let c = 0; c < N; c++) view.launch(c, 0.3);
       ui.hidePetals();
     });
@@ -606,7 +668,7 @@ export class Director {
     view.rays = 1;
     port.heat(1);
     const t = ev.find((e) => e.t === 'throw') as Of<'throw'>, k = ev.find((e) => e.t === 'king') as Of<'king'>;
-    const waves = ev.filter((e): e is Of<'wave'> => e.t === 'wave');
+    const waves = ev.filter((e): e is Of<'wave'> => e.t === 'wave'), all = this.share(ev), mult = (ev.find((e) => e.t === 'result') as Of<'result'>).mult;
     ui.shout('いっけえー！', { size: 38, tone: 'white', life: 0.8 });
     ui.setBig(S.banks, 'みんなの てん', true);
     view.throwKing(v, cell, () => {
@@ -624,7 +686,7 @@ export class Director {
       view.parts.burst('confetti', c.x, 1, c.z, { n: 90, speed: 6, up: 10, size: 0.22, life: 1.7 });
       view.parts.burst('star', c.x, 1.4, c.z, { n: 30, speed: 5, up: 8, size: 0.55, colors: ['#fff36b', '#ffffff'], life: 1 });
       ui.shout('どっかーん！！', { size: 54, tone: 'hot', life: 0.85 });
-      for (const i of KING_AREA[cell]!) {
+      for (const i of (S.isl.small ? KING_SMALL : KING_AREA)[cell]!) {
         const e = view.board[i];
         if (e) view.roll(i, v, c.x, c.z, Math.hypot(e.x - c.x, e.z - c.z) * 0.11);
       }
@@ -633,7 +695,7 @@ export class Director {
       const board = t.after.slice();
       for (const w of waves) {
         view.later(d, () => {
-          this.kingWave(w, S.gifts, { thrownCell: cell, board, petals: this.petals, buds: S.isl.buds }, S.banks);
+          this.kingWave(w, S.gifts, all * mult, { thrownCell: cell, board, petals: this.petals, buds: S.isl.buds }, S.banks);
           view.thumpKing();
         });
         d += Math.max(0.44, 0.7 - w.k * 0.05);
@@ -641,18 +703,20 @@ export class Director {
       view.later(d + 0.2, () => this.finale(v, k));
     });
   }
-  private kingWave(w: Wave, gifts: Gifts, o: { thrownCell: number; board: readonly number[]; petals: readonly number[]; buds: readonly number[] }, banks: number): void {
+  private kingWave(w: Wave, gifts: Gifts, all: number, o: { thrownCell: number; board: readonly number[]; petals: readonly number[]; buds: readonly number[] }, banks: number): void {
     const { view, ui, port } = this;
     for (const p of w.popped) view.swell(p.i);
+    beforePop(view, w, gifts);
     view.later(0.17, () => {
       for (const p of w.popped) {
         this.burst(p.i, p.v, 2);
         view.mini(p.v, view.layout.cells[p.i]!.x, view.layout.cells[p.i]!.z, 1, 1.3);
       }
+      withPop(view, w, gifts, { board: o.board, thrown: o.thrownCell, at: { x: view.king!.x, z: view.king!.z } });
       port.sfx('pop', { step: Math.min(14, w.k + 1) });
       port.sfx('boom', { gain: 0.8 });
       view.kick(0.5, 0.03);
-      this.bank += w.chips;
+      this.bank += Math.round(w.chips * all);
       ui.setBig(banks + this.bank, 'みんなの てん');
       ui.shout(w.k > 1 ? `${w.k} れんさ！` : 'ころりーん！', { size: 40 + w.k * 4, tone: 'gold', life: 0.65 });
       this.feed(w.petalUp, 0, 0, gifts);
@@ -701,7 +765,7 @@ export class Director {
         const e = view.board[i];
         if (!e) continue;
         this.burst(i, e.v, 1);
-        view.mini(-1, e.x, e.z, 4, 1.3, true);
+        view.mini(-1, e.x, e.z, this.S.isl.small ? 2 : 4, 1.3, true);
       }
       ui.flashNow(0.4);
       view.kick(1.3, 0.08);
@@ -719,7 +783,10 @@ export class Director {
         });
       }
     });
-    view.later(4.2, () => this.showEnd(CFG.islands, 0, 1));
+    view.later(4.2, () => {
+      const l = this.S.lost;
+      this.showEnd(l ? l.island + 1 : CFG.islands, l ? l.short : 0, l ? l.total / l.goal : 1);
+    });
   }
 
   // ---------------------------------------------------------------- the end
@@ -736,6 +803,8 @@ export class Director {
     ui.showHud(false);
     ui.clearWords();
     ui.showResult({ win: o.win, score: S.score, best: Math.max(best, S.score), isBest: isBest && S.score > 0, team: this.team, island, short: lack, share });
+    port.track('menu');
+    port.heat(0);
     port.sfx(o.win || isBest ? 'result' : 'offer');
     this.onAgain = () => this.start(this.hooks.newSeed());
   }
@@ -762,7 +831,9 @@ export class Director {
     const r = simulate(isl, aim.cell, v, king, contextOf(S));
     const pops = new Set(r.waves[0]?.popped.map((p) => p.i) ?? []);
     view.aim = { cell: aim.cell, v, king, known: true, pops, next: r.bumped, petals: r.petals };
-    if (!king) ui.setGuess({ bank: isl.bank + r.chips, sum: bloomOf(r.petals) });
+    const more = bloomOf(r.petals) - bloomOf(isl.petals), n = r.waves.length;
+    if (king) ui.setGuess(null, `${n > 1 ? `${n}れんさ ` : ''}てん +${full(r.chips)}`);
+    else ui.setGuess({ bank: isl.bank + r.chips, sum: bloomOf(r.petals) }, r.pops ? `${n > 1 ? `${n}れんさ ` : ''}てん +${full(r.chips)}${more ? ` <em>✿</em>+${more}` : ''}` : 'おはなに おみず <em>✿</em>+1');
     this.port.sfx(pops.size ? 'aimhit' : 'aim', { step: Math.min(12, pops.size) });
   }
 
@@ -771,6 +842,10 @@ export class Director {
     this.preview();
     view.advance(scaled);
     ui.update(dt * Math.min(2.5, this.rate));
+  }
+  /** Labels that stand on the island: placed when the camera of this frame is known. */
+  place(): void {
+    const { view, ui } = this;
     const shown = this.phase === 'play' || (this.phase === 'show' && !ui.giftsOpen);
     for (const [n, f] of view.flowers.entries()) {
       const p = view.flowerAt(n), up = view.aim?.known ? Math.max(0, (view.aim.petals[n] ?? 0) - f.petals) : 0;

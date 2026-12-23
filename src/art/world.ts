@@ -31,10 +31,10 @@ export interface Theme {
 /** One per island, in the order of a run; the last one is the King's. All of them are daytime. */
 export const THEMES: readonly Theme[] = [
   { id: 'hara', name: 'はらっぱ じま', sky: ['#1f86ff', '#72c9ff', '#e4fbff'], grass: ['#8fdc3f', '#78cc34', '#c4f26a'], lip: '#59b52c', earth: ['#d98c45', '#b4652f', '#7a4224'], leaf: ['#3fbf4a', '#6fd83f'], flower: ['#ffffff', '#ff6f9f', '#ffe23a'], sun: '#fff6b0', cloud: '#ffffff', props: 'garden', fall: '120,215,255' },
+  { id: 'sakura', name: 'さくら じま', sky: ['#5b8dff', '#ffb3d9', '#fff0e8'], grass: ['#a6e05a', '#93d24c', '#dcf58c'], lip: '#6fbc3c', earth: ['#e39a72', '#bd6c55', '#80423e'], leaf: ['#ff8fc4', '#ffc2de'], flower: ['#ffffff', '#ff8fc4', '#ffd0e6'], sun: '#fff0f6', cloud: '#fff4fa', props: 'garden', fall: '150,215,255' },
   { id: 'umi', name: 'みなみ じま', sky: ['#0072e8', '#22c8f0', '#d6fff4'], grass: ['#ffe28a', '#f8d26c', '#fff3bf'], lip: '#efb94e', earth: ['#e89a55', '#c26b3c', '#86432b'], leaf: ['#14b86a', '#4fd97c'], flower: ['#ff5a5a', '#ffffff', '#ff9a2e'], sun: '#ffffd0', cloud: '#ffffff', props: 'palms', fall: '90,225,235' },
   { id: 'yuki', name: 'ゆき じま', sky: ['#4b6fe8', '#9fc6ff', '#f4f6ff'], grass: ['#dcecff', '#c9defa', '#ffffff'], lip: '#b4cef4', earth: ['#8fa6d8', '#6a7cba', '#46508a'], leaf: ['#2fae8a', '#e8f8ff'], flower: ['#ffffff', '#8fd4ff', '#ffc2de'], sun: '#ffffff', cloud: '#ffffff', props: 'snow', fall: '170,220,255' },
   { id: 'okashi', name: 'おかし じま', sky: ['#19b8c9', '#8ff0dc', '#fff6d2'], grass: ['#ffd9e6', '#ffc6da', '#fff3f8'], lip: '#ff8fb8', earth: ['#f2c078', '#a8623a', '#6b3a26'], leaf: ['#ff5f8f', '#ffe066'], flower: ['#ffffff', '#5fd6ff', '#ffe23a'], sun: '#fff8c8', cloud: '#fffaf0', props: 'sweets', fall: '255,190,110' },
-  { id: 'sakura', name: 'さくら じま', sky: ['#5b8dff', '#ffb3d9', '#fff0e8'], grass: ['#a6e05a', '#93d24c', '#dcf58c'], lip: '#6fbc3c', earth: ['#e39a72', '#bd6c55', '#80423e'], leaf: ['#ff8fc4', '#ffc2de'], flower: ['#ffffff', '#ff8fc4', '#ffd0e6'], sun: '#fff0f6', cloud: '#fff4fa', props: 'garden', fall: '150,215,255' },
   { id: 'kin', name: 'おうさま じま', sky: ['#7a3cf0', '#ff7ab0', '#ffe68a'], grass: ['#9fe04a', '#87cf3c', '#d8f870'], lip: '#62b530', earth: ['#f0a83c', '#cc742c', '#8c4626'], leaf: ['#ffb31f', '#ffd93d'], flower: ['#ffffff', '#ffd93d', '#ff6f9f'], sun: '#fff2a0', cloud: '#fff6e0', props: 'royal', fall: '255,225,130' },
 ];
 export const KING_THEME = THEMES.length - 1;
@@ -569,6 +569,7 @@ export class Clouds {
   private readonly m = new THREE.Matrix4();
   private readonly p = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
+  private readonly home: number[];
   /** Extra sideways speed while the camera travels to the next island. */
   wind = 0;
 
@@ -580,6 +581,7 @@ export class Clouds {
     for (let i = 0; i < 9; i++) add((i % 2 ? 1 : -1) * (3.6 + rnd() * 2.4), -3.4 - rnd() * 1.4, -4 + i * 1.25, 1.6 + rnd() * 1.2, 0.24 + rnd() * 0.2);
     for (let i = 0; i < 6; i++) add((rnd() - 0.5) * 12, -1 + rnd() * 1.6, -11 - rnd() * 4, 2 + rnd() * 1.6, 0.1);
     this.list.sort((a, b) => a.z - b.z);
+    this.home = this.list.map((c) => c.x);
     this.mat = new THREE.MeshBasicMaterial({ map: paintedTexture(repaints, 'cloud', 256, 160, paintCloud, [120, 100]), transparent: true, opacity: 0.95, depthWrite: false });
     this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.6, 1), this.mat, this.list.length);
     this.mesh.frustumCulled = false;
@@ -587,6 +589,11 @@ export class Clouds {
   }
   setTheme(T: Theme): void {
     this.tint.set(T.cloud);
+  }
+  /** Back to where they were at first: the same seed gives the same picture. */
+  reset(): void {
+    this.list.forEach((c, i) => (c.x = this.home[i]!));
+    this.mat.color.copy(this.tint);
   }
   update(dt: number, camQ: THREE.Quaternion): void {
     this.mat.color.lerp(this.tint, 1 - Math.exp(-dt * 4));

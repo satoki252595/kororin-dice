@@ -1,6 +1,6 @@
 /** What a gift is called on its card, and when its icon should jump because it just worked. */
 import { SPECIES } from '../art/cast';
-import { FLOWER, GIFT, lv, NB, openAt } from '../sim/core';
+import { CFG, FLOWER, GIFT, lv, NB, openAt, teamIdOf } from '../sim/core';
 import type { Gifts, Wave } from '../sim/types';
 
 export const giftText = (id: string): string => GIFT[id]!.name;
@@ -11,17 +11,10 @@ export function giftSign(id: string): string {
   return times ? `×${times[1]}` : plus ? `+${plus[1]}` : n ? n[1]! : '';
 }
 
-/** Band colour of a card: the animal's own colour, or the colour of the family of gifts. */
+/** Band colour of a card: the colour of the animal whose team it belongs to. */
 export function giftColor(id: string): [string, string] {
-  const g = GIFT[id]!;
-  if (g.sp >= 0) return [SPECIES[g.sp]!.body, SPECIES[g.sp]!.rim];
-  return g.cat === 'flower' ? ['#ffb3d6', '#f0558f'] : ['#8fdcff', '#2f9be0'];
-}
-
-/** A gift already owned that makes this one stronger: shown as a link on the card. */
-export function partnerOf(id: string, order: readonly string[]): string | null {
-  const g = GIFT[id]!;
-  return order.find((o) => o !== id && (g.sp >= 0 ? GIFT[o]!.sp === g.sp : GIFT[o]!.sp < 0 && GIFT[o]!.cat === g.cat)) ?? null;
+  const s = SPECIES[teamIdOf(id)]!;
+  return [s.body, s.rim];
 }
 
 /** The gifts that made this wave bigger. */
@@ -41,7 +34,7 @@ export function workingIn(w: Wave, gifts: Gifts, o: { thrownCell: number; board:
   on('t4', w.k === 1 && w.popped.some((p) => p.i === o.thrownCell));
   on('f2', w.petalUp.length > 0);
   on('f5', byFlower);
-  on('f3', w.petalUp.some((u) => u.to > 9));
+  on('f3', w.petalUp.some((u) => u.to > CFG.cap));
   on('f6', w.petalUp.some((u) => u.to >= openAt(gifts) && u.to - u.up < openAt(gifts)));
   return out;
 }

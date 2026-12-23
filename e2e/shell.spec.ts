@@ -1,7 +1,7 @@
 /**
  * Smoke test of the shell on the production build (WebKit and Chromium; 375x549, 402x714,
  * 440x796): the things earlier games got wrong on phones. It knows nothing about the game, so it
- * stays valid when the demo is replaced; e2e/demo.spec.ts is the part that goes with the game.
+ * stays the same in every game; e2e/game.spec.ts is the part that goes with this one.
  */
 import { expect, test } from '@playwright/test';
 import game from '../game.config.json' with { type: 'json' };
@@ -159,7 +159,7 @@ test('hiding the page pauses; only a tap resumes', async ({ page }) => {
   await page.waitForTimeout(200);
   expect((await shell(page)).paused).toBe(true);
   await expect(page.getByText(RESUME)).toBeVisible();
-  await page.locator('.gs-resume').tap({ position: { x: 60, y: 200 } });
+  await page.getByText(RESUME).tap();
   await expect(page.locator('.gs-resume')).toHaveCount(0);
   await expect.poll(async () => (await audio(page)).state).toBe('running');
   await expect.poll(async () => (await shell(page)).tick).toBeGreaterThan(t0 + 5);

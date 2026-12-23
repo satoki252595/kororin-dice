@@ -1,4 +1,4 @@
-# ころりんダイス (kororin-dice)
+# はなころダイス (kororin-dice)
 
 A turn-based team builder for phones, on a bright floating 3D island (three.js 0.170.0). This repository holds the foundation
 (phone shell, sound pipeline, offline and release tooling, test harness) and a demo scene that

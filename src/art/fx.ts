@@ -5,13 +5,14 @@
  */
 import * as THREE from 'three';
 import type { PaintFn, Repaints } from '../shell';
+import { CFG } from '../sim/core';
 import { paintedTexture } from './world';
 
 export const PARTY = ['#ff4d8d', '#ffd23a', '#38d0ff', '#7ee04a', '#b07cff', '#ff8d2e', '#ffffff'] as const;
 
 const CELL = 128;
-const COLS = 4, ROWS = 3;
-export const SPRITES = { confetti: 0, star: 1, spark: 2, puff: 3, halo: 4, pad: 5, padGold: 6, bubble: 7, petal: 8, glow: 9, dot: 10, note: 11 } as const;
+const COLS = 4, ROWS = 4;
+export const SPRITES = { confetti: 0, star: 1, spark: 2, puff: 3, halo: 4, pad: 5, padGold: 6, bubble: 7, petal: 8, glow: 9, dot: 10, note: 11, heart: 12, x1: 13, x2: 14 } as const;
 export type SpriteName = keyof typeof SPRITES;
 
 function starPath(x: CanvasRenderingContext2D, R: number, r: number, n: number): void {
@@ -36,6 +37,22 @@ function cushion(x: CanvasRenderingContext2D, glow: boolean): void {
   blob(6, glow ? '#e88a00' : 'rgba(60,110,190,.4)', 0);
   blob(0, glow ? '#ffd23a' : '#eef6ff', 0);
   blob(-2, glow ? '#fff3a8' : '#ffffff', 7);
+}
+/** The round sign of a powered animal: ×4, or ×16 at the second level. */
+function badge(x: CanvasRenderingContext2D, text: string, back: string): void {
+  x.fillStyle = '#ffffff';
+  x.beginPath();
+  x.arc(0, 0, 58, 0, 7);
+  x.fill();
+  x.fillStyle = back;
+  x.beginPath();
+  x.arc(0, 0, 50, 0, 7);
+  x.fill();
+  x.fillStyle = '#ffffff';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.font = `900 ${text.length > 2 ? 46 : 62}px "Hiragino Maru Gothic ProN", ui-rounded, sans-serif`;
+  x.fillText(text, 0, 4);
 }
 const paintAtlas: PaintFn = (x) => {
   const cell = (name: SpriteName, draw: () => void): void => {
@@ -114,6 +131,15 @@ const paintAtlas: PaintFn = (x) => {
     x.arc(0, 0, 50, 0, 7);
     x.fill();
   });
+  cell('heart', () => {
+    x.beginPath();
+    x.moveTo(0, 50);
+    x.bezierCurveTo(-78, -4, -44, -62, 0, -24);
+    x.bezierCurveTo(44, -62, 78, -4, 0, 50);
+    x.fill();
+  });
+  cell('x1', () => badge(x, `×${CFG.pw}`, '#e2407c'));
+  cell('x2', () => badge(x, `×${CFG.pw ** 2}`, '#7a3cf0'));
   cell('note', () => {
     x.beginPath();
     x.ellipse(-16, 34, 22, 16, -0.4, 0, 7);
@@ -190,6 +216,8 @@ export interface Burst {
   gravity?: number;
   drag?: number;
   delay?: number;
+  /** Signs with text do not turn. */
+  upright?: boolean;
 }
 
 const FIELDS = 19;
@@ -220,17 +248,17 @@ export class Billboards {
     return this.n;
   }
 
-  private spawn(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, g: number, drag: number, size: number, life: number, age: number, vr: number, flip: number, color: string, home = -1): void {
+  private spawn(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, g: number, drag: number, size: number, life: number, age: number, vr: number, flip: number, color: string, home = -1, rot = this.r(0, 6)): void {
     if (this.n >= this.cap) return;
     const c = colorOf(color);
-    this.p.set([x, y, z, vx, vy, vz, g, drag, size, life, age, this.r(0, 6), vr, flip, kind, c.r, c.g, c.b, home], this.n++ * FIELDS);
+    this.p.set([x, y, z, vx, vy, vz, g, drag, size, life, age, rot, vr, flip, kind, c.r, c.g, c.b, home], this.n++ * FIELDS);
   }
   burst(kind: SpriteName, x: number, y: number, z: number, o: Burst = {}): void {
-    const { n = 10, speed = 3, up = 3, size = 0.22, life = 0.8, colors = PARTY, gravity = 9, drag = 1.2, delay = 0 } = o;
+    const { n = 10, speed = 3, up = 3, size = 0.22, life = 0.8, colors = PARTY, gravity = 9, drag = 1.2, delay = 0, upright = false } = o;
     const count = n <= 2 ? n : Math.ceil(n * this.density);
     for (let i = 0; i < count; i++) {
       const a = this.r(0, Math.PI * 2), v = this.r(0.35, 1) * speed;
-      this.spawn(SPRITES[kind], x, y, z, Math.cos(a) * v, this.r(0.3, 1) * up, Math.sin(a) * v * 0.8, gravity, drag, size * this.r(0.7, 1.25), life * this.r(0.7, 1.2), -delay * this.rand(), kind === 'puff' || kind === 'glow' ? 0 : this.r(-7, 7), kind === 'confetti' ? this.r(5, 14) : 0, colors[Math.floor(this.rand() * colors.length)]!);
+      this.spawn(SPRITES[kind], x, y, z, Math.cos(a) * v, this.r(0.3, 1) * up, Math.sin(a) * v * 0.8, gravity, drag, size * this.r(0.7, 1.25), life * this.r(0.7, 1.2), -delay * this.rand(), upright || kind === 'puff' || kind === 'glow' ? 0 : this.r(-7, 7), kind === 'confetti' ? this.r(5, 14) : 0, colors[Math.floor(this.rand() * colors.length)]!, -1, upright ? 0 : undefined);
     }
   }
   rain(n: number, w: number, top: number, d: number, kind: SpriteName = 'confetti', colors: readonly string[] = PARTY): void {
@@ -323,7 +351,7 @@ export class Rings {
   private readonly waves = Array.from({ length: 28 }, () => ({ x: 0, z: 0, color: '#ffffff', age: 1, life: 1, to: 1 }));
   private w = 0;
   constructor(scene: THREE.Object3D) {
-    this.t = new Tinted(scene, new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2), 120, null, 3);
+    this.t = new Tinted(scene, new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2), 160, null, 3);
   }
   wave(x: number, z: number, to = 2, color = '#ffffff', life = 0.45, delay = 0): void {
     Object.assign(this.waves[this.w++ % this.waves.length]!, { x, z, to, color, life, age: -delay });

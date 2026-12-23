@@ -18,7 +18,7 @@ import { clamp, ease, Layout, lerp } from './layout';
 type Act =
   | { type: 'roll'; t: number; dur: number; to: number; axis: THREE.Vector3; swapped: boolean }
   | { type: 'drop'; t: number; dur: number; height: number }
-  | { type: 'swell'; t: number; dur: number };
+  | { type: 'swell'; t: number; dur: number; to?: { x: number; z: number } };
 
 interface Ent {
   v: number;
@@ -99,6 +99,12 @@ export class View {
   aim: Preview | null = null;
   lit: number[] = [];
   star = -1;
+  /** Level of the てん gift of each species: shown as a badge on every such creature. */
+  power: number[] = [0, 0, 0, 0, 0, 0];
+  /** The King of a lost run is smaller. */
+  kingSize = KING_SIZE;
+  /** Golden fire behind the thrown die. */
+  blaze = false;
   title = true;
   /** The dashed way of a thumb that shows how to throw. */
   hint: { slot: number; cell: number } | null = null;
@@ -235,8 +241,10 @@ export class View {
     this.sky.setTheme(THEMES[theme]!);
     this.clouds.setTheme(THEMES[theme]!);
   }
+  private isletY = 0;
   private placeIslet(): void {
-    this.islet?.position.set(-2.3, this.layout.tall ? -0.4 : -0.9, -3 * this.layout.dz - 3.4);
+    this.isletY = this.layout.tall ? -0.4 : -0.9;
+    this.islet?.position.set(-2.3, this.isletY - Math.cos(this.T * 1.3) * 0.09, -3 * this.layout.dz - 3.4);
   }
 
   // ---------------------------------------------------------------- time
@@ -269,6 +277,13 @@ export class View {
     this.rays = this.raysNow = this.shake = this.zoom = this.lift = this.liftNow = 0;
   }
 
+  /** The sky as on the first day (only where the whole picture changes anyway). */
+  calmSky(): void {
+    this.clouds.reset();
+    this.mix = 1;
+    this.layout.setCamera(1, 0, 0, 0, 0);
+  }
+
   // ---------------------------------------------------------------- creatures
 
   private ent(v: number, x: number, z: number, o: Partial<Ent> = {}): Ent {
@@ -292,6 +307,11 @@ export class View {
   swell(cell: number): void {
     const e = this.board[cell];
     if (e) e.act = { type: 'swell', t: -this.r(0, 0.04), dur: 0.17 };
+  }
+  /** Swell and lean over to a place: a hug. */
+  lean(cell: number, x: number, z: number): void {
+    const e = this.board[cell];
+    if (e?.act?.type === 'swell') e.act.to = { x: e.x + (x - e.x) * 0.34, z: e.z + (z - e.z) * 0.34 };
   }
   feel(mood: number, seconds: number, chance = 1): void {
     for (const e of this.board) {
@@ -328,6 +348,39 @@ export class View {
       });
     }
   }
+  /** A bunny in a chain jumps far higher than anybody else (the cell is already empty). */
+  leap(cell: number): void {
+    const c = this.layout.cells[cell]!;
+    for (let i = this.flyers.length - 1; i >= 0; i--) {
+      const e = this.flyers[i]!;
+      if (e.age > 0 || Math.abs(e.x - c.x) > 0.4 || Math.abs(e.z - c.z) > 0.4) continue;
+      e.vy = this.r(11, 13);
+      e.vx *= 0.5;
+      e.life = 1.6;
+      e.size = 1.3;
+      return;
+    }
+  }
+  /** Fly in an arc and be there after `T` seconds. */
+  private hop(v: number, from: THREE.Vector3, to: THREE.Vector3, T: number, size: number): void {
+    this.flyers.push({
+      v, x: from.x, y: from.y, z: from.z, vx: (to.x - from.x) / T, vy: (to.y - from.y) / T + 7.5 * T, vz: (to.z - from.z) / T,
+      va: 9, ang: 0, age: 0, life: T, size, flash: 0.3, stay: false, axis: X_AXIS,
+    });
+  }
+  /** A creature hops into the crown at the end of the shelf. */
+  toCrown(v: number, x: number, z: number, delay: number): void {
+    const to = this.layout.worldAt(this.crownAt.x, this.crownAt.y, 2.5);
+    if (to) this.later(delay, () => this.hop(v, new THREE.Vector3(x, 0.6, z), to, 0.55, 0.7));
+  }
+  /** Where the crown of the shelf is on the screen (the HUD tells). */
+  crownAt = { x: 220, y: 30 };
+  /** A creature brings something to a place in the hand. */
+  toHand(v: number, x: number, z: number, slot: number, onArrive: () => void): void {
+    const h = this.layout.hand(slot), to = this.layout.worldAt(h.x, h.y, 2);
+    if (to) this.hop(v, new THREE.Vector3(x, 0.6, z), to, 0.5, 1.1);
+    this.later(0.5, onArrive);
+  }
   /** A die from the hand goes up as a firework. */
   firework(slot: number, v: number, x: number, z: number): void {
     const h = this.layout.hand(slot), from = this.layout.worldAt(h.x, h.y, 2) ?? new THREE.Vector3(0, 2, 4);
@@ -358,7 +411,7 @@ export class View {
   }
   standKing(v: number, cell: number): void {
     const c = this.layout.cells[cell]!;
-    this.king = this.ent(v, clamp(c.x, -1.3, 1.3), c.z, { size: KING_SIZE, land: 0, mood: JOY, moodT: 999, flash: 0.8 });
+    this.king = this.ent(v, clamp(c.x, -1.3, 1.3), c.z, { size: this.kingSize, land: 0, mood: JOY, moodT: 999, flash: 0.8 });
   }
 
   // ---------------------------------------------------------------- effects
@@ -448,7 +501,7 @@ export class View {
     }
     this.clouds.wind = this.travel < 1 ? -9 * Math.sin(this.travel * Math.PI) : 0;
     this.island?.update(dt);
-    if (this.islet) this.islet.position.y += Math.sin(this.T * 1.3) * dt * 0.12;
+    if (this.islet) this.islet.position.y = this.isletY - Math.cos(this.T * 1.3) * 0.09;
     this.clouds.update(dt, this.layout.camera.quaternion);
     this.parts.update(dt);
   }
@@ -499,6 +552,10 @@ export class View {
         e.mood = JOY;
         e.moodT = 0.5;
         e.size = 1 + 0.3 * Math.sin(q * 1.9);
+        if (a.to) {
+          e.x += (a.to.x - e.x) * Math.min(1, dt * 14);
+          e.z += (a.to.z - e.z) * Math.min(1, dt * 14);
+        }
         e.y = q * q * 0.3;
         e.flash = Math.max(e.flash, q * 0.35);
         sq += Math.sin(q * 9) * 0.1;
@@ -514,7 +571,8 @@ export class View {
     if (f) {
       f.t += dt;
       const p = clamp(f.t / f.dur, 0, 1);
-      if (this.rand() < dt * 50) this.parts.burst('spark', lerp(f.from.x, f.to.x, p), this.arcY(f, p) + 0.3, lerp(f.from.z, f.to.z, p), { n: 1, speed: 0.3, up: 0.2, size: 0.32, life: 0.3, gravity: 0, colors: ['#ffffff', SPECIES[f.v]!.rim] });
+      if (this.blaze) this.parts.burst('spark', lerp(f.from.x, f.to.x, p), this.arcY(f, p) + 0.4, lerp(f.from.z, f.to.z, p), { n: 2, speed: 1, up: 0.8, size: 0.7, life: 0.4, gravity: 0, colors: ['#ff8d2e', '#ffd23a', '#ff5a5a'] });
+      else if (this.rand() < dt * 50) this.parts.burst('spark', lerp(f.from.x, f.to.x, p), this.arcY(f, p) + 0.3, lerp(f.from.z, f.to.z, p), { n: 1, speed: 0.3, up: 0.2, size: 0.32, life: 0.3, gravity: 0, colors: ['#ffffff', SPECIES[f.v]!.rim] });
       if (p >= 1) {
         this.fly = null;
         f.onLand();
@@ -536,14 +594,14 @@ export class View {
   }
   /** The King's leap: up to the camera, hang, slam. */
   private kingAt(f: { from: THREE.Vector3; to: THREE.Vector3; t: number }): { x: number; y: number; z: number; size: number; ang: number } {
-    const ax = 0, ay = 3.1, az = 2.3, big = KING_SIZE * (this.calm ? 1.1 : 1.45);
+    const ax = 0, ay = 3.1, az = 2.3, big = this.kingSize * (this.calm ? 1.1 : 1.45);
     if (f.t < 0.5) {
       const p = ease(f.t / 0.5);
       return { x: lerp(f.from.x, ax, p), y: lerp(f.from.y, ay, p), z: lerp(f.from.z, az, p), size: lerp(1.4, big, p), ang: p * Math.PI * 2 };
     }
     if (f.t < 0.82) return { x: ax, y: ay + (f.t - 0.5) * 0.6, z: az, size: big, ang: 0 };
     const p = clamp((f.t - 0.82) / 0.18, 0, 1);
-    return { x: lerp(ax, f.to.x, p), y: lerp(ay + 0.2, 0, p * p), z: lerp(az, f.to.z, p), size: lerp(big, KING_SIZE, p), ang: 0 };
+    return { x: lerp(ax, f.to.x, p), y: lerp(ay + 0.2, 0, p * p), z: lerp(az, f.to.z, p), size: lerp(big, this.kingSize, p), ang: 0 };
   }
 
   private moveMinis(dt: number): void {
@@ -657,7 +715,13 @@ export class View {
     const { M, T, field, shadows, rings, aim } = this, cells = this.layout.cells;
     const known = !!aim?.known;
     const next = new Map(known ? aim!.next.map((b) => [b.i, b.to]) : []);
-    if (!known && this.handOn) for (const i of this.lit) rings.mark(cells[i]!.x, cells[i]!.z, 0.5, '#fff6a0', 0.5 + Math.sin(T * 4 + i) * 0.14, 0.03);
+    // the spots where the chosen die pops something: a bright ring, and everybody else a little darker
+    const guide = !known && this.handOn && this.lit.length > 0, lit = new Set(guide ? this.lit : []), beat = 0.5 + Math.sin(T * 5) * 0.5;
+    for (const i of lit) {
+      if (this.board[i]?.act?.type === 'drop') continue;
+      rings.mark(cells[i]!.x, cells[i]!.z + 0.06, 0.64 + beat * 0.04, '#ffffff', 1, 0.025);
+      rings.mark(cells[i]!.x, cells[i]!.z + 0.06, 0.55 + beat * 0.04, '#ffb800', 1, 0.03);
+    }
     for (let i = 0; i < N; i++) {
       const e = this.board[i];
       if (!e || (e.act?.type === 'drop' && e.act.t < 0)) continue;
@@ -678,10 +742,16 @@ export class View {
         } else if (next.has(i)) rings.mark(e.x, e.z, 0.5, '#ffffff', 0.55);
         else flash = -0.42;
       }
+      else if (guide) {
+        if (lit.has(i)) flash = Math.max(flash, 0.05 + beat * 0.07);
+        else flash = Math.max(flash - 0.24, -0.24);
+      }
       poseMatrix(M, e.x, y, e.z, { sx, sy, size: e.size * 0.94, spin: e.spin, angle: e.angle, yaw });
       field.add(e.v, mood, M, flash);
       shadows.add(e.x, e.z, e.size * (1 - clamp(y * 0.12, 0, 0.8)));
-      if (e.v === this.star && !e.spin && i !== aim?.cell) this.parts.put('star', e.x + 0.36, y + 0.9, e.z + 0.1, 0.34, 0.34, Math.sin(T * 2.4 + i) * 0.25, '#ffd21f');
+      if (e.v === this.star && !e.spin && i !== aim?.cell) this.parts.put('star', e.x + 0.37, y + 0.2, e.z + 0.5, 0.36, 0.36, Math.sin(T * 2.4 + i) * 0.25, '#ffd21f');
+      const level = this.power[e.v]!;
+      if (level && !e.spin && i !== aim?.cell) this.parts.put(level > 1 ? 'x2' : 'x1', e.x - 0.36, y + 0.92, e.z + 0.05, 0.36, 0.36, 0, '#ffffff');
     }
     for (const [n, f] of this.flowers.entries()) {
       const c = cells[f.cell]!, up = known && aim ? Math.max(0, (aim.petals[n] ?? f.petals) - f.petals) : 0;

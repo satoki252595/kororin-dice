@@ -1,4 +1,4 @@
-/** ころりんダイス: wires the shell, the rules, the stage and the screens together. */
+/** Wires the shell, the rules, the stage and the screens together. */
 import manifest from '../audio/manifest.json';
 import { bootGame, GAME, type App, type AudioManifest, type FrameInfo, type Game, type GameRect, type PointerHandlers } from '../shell';
 import { botMove } from '../sim/bots';
@@ -22,7 +22,7 @@ interface SaveData {
   /** An unfinished run: its seed and every command; playing them again gives the same state. */
   run: Progress | null;
 }
-const TRACK = 'garden', MENU = 'menu';
+const MENU = 'menu';
 const tracks = manifest.tracks as Record<string, unknown>;
 const sounds = manifest.sfx as Record<string, unknown>;
 
@@ -68,6 +68,9 @@ class Kororin implements Game {
         sfx: (name, o = {}) => {
           if (name in sounds) app.audio.sfx.play(name, o);
           else missing.add(name);
+        },
+        track: (id) => {
+          if (id in tracks) app.audio.music.play(id);
         },
         heat: (x) => app.audio.music.setIntensity(x, x ? {} : { fadeS: 1.6 }),
         hitStop: (ms) => {
@@ -116,8 +119,9 @@ class Kororin implements Game {
     this.simT = this.drawnT = 0;
     this.bot = null;
     this.letGo();
-    this.show.teach = this.app.save.data.runs <= 1;
+    this.show.teach = false; // only the very first run, from the title, shows how
     this.show.start(seed);
+    this.view.calmSky();
   }
   /** A shortcut for testers: a run that already stands on island `n` (6 = the King). */
   jump(n: number): void {
@@ -162,6 +166,8 @@ class Kororin implements Game {
       this.bot = name ? { name, wait: 0.4, m: 0, r: rng(this.show.seed + 99) } : null;
       return name;
     },
+    /** The command a bot would give now, without giving it. */
+    advise: (name = 'human:match') => botMove(name, this.show.S, rng(this.show.S.throwsUsed + 7), this.show.S.throwsUsed),
     gifts: () => GIFTS.map((g) => ({ id: g.id, text: giftText(g.id), icon: this.art.icon(g.id) })),
     /** Show these three gifts on the gift screen (pictures only). */
     offer: (ids: string[]) => this.show.fakeOffer(ids),
@@ -177,7 +183,6 @@ class Kororin implements Game {
     this.simT = this.drawnT = 0;
     this.show.start(old?.seed ?? this.newSeed(), old?.cmds ?? []);
     save.write();
-    if (TRACK in tracks) audio.music.play(TRACK);
     if ('start' in sounds) audio.sfx.play('start');
   }
   onPause(): void {
@@ -203,6 +208,11 @@ class Kororin implements Game {
     this.hold = null;
     this.sticky = false;
     this.show.setAim(null);
+  }
+  /** In the garden the die floats above the finger, less and less towards the last row. */
+  private above(y: number): number {
+    const L = this.view.layout, last = L.screenOf(0, 0.45, 3 * L.dz).y;
+    return ABOVE * Math.max(0, Math.min(1, (last - y) / 120));
   }
   private aimAt(x: number, y: number): void {
     const { view, show } = this;
@@ -244,7 +254,7 @@ class Kororin implements Game {
       const { view, show } = this;
       if (this.hold === 'garden') {
         if (this.inTray(p.y)) show.setAim(null);
-        else this.aimAt(p.x, p.y - ABOVE);
+        else this.aimAt(p.x, p.y - this.above(p.y));
         return;
       }
       const h = view.layout.hand(show.slot), dy = p.y - start.y;
@@ -317,6 +327,7 @@ class Kororin implements Game {
       owed -= 1 / 60;
     }
     this.view.draw();
+    this.show.place();
   }
 }
 
@@ -327,7 +338,7 @@ function logo(): HTMLElement {
   const box = document.createElement('div');
   box.className = 'k-logo';
   // two lines: the soft word first, then the loud one (split where the script changes)
-  const cut = Math.max(1, GAME.title.search(/[ァ-ヶ]/));
+  const cut = Math.max(1, GAME.title.search(/[ァ-ヶ]/)); // はなころ | ダイス
   let i = 0;
   for (const line of [GAME.title.slice(0, cut), GAME.title.slice(cut)]) {
     const row = document.createElement('div');

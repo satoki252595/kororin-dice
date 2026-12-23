@@ -1,6 +1,6 @@
 /** HUD and screens over the canvas: plain DOM, written only when something changed. */
 import { JOY } from '../art/cast';
-import { CFG } from '../sim/core';
+import { CFG, teamIdOf, teamMult, teamOf } from '../sim/core';
 import type { GiftArt } from './giftart';
 import { full, giftColor, giftText, short } from './gifts';
 import { clamp } from './layout';
@@ -131,12 +131,21 @@ export class Ui {
 
   /** `got` = gifts in the order taken; `at` = island being played (CFG.islands = the King). */
   setShelf(got: readonly string[], at: number): void {
+    const count: Record<string, number> = {};
+    for (const id of got) count[id] = (count[id] ?? 0) + 1;
+    const { team } = teamOf(count), mult = teamMult(count);
     let s = '';
     for (let i = 0; i < CFG.islands; i++) {
       const id = got[i];
-      s += id ? `<span class="got" data-id="${id}"><img alt="" src="${this.art.icon(id)}"></span>` : `<span class="${i === at ? 'now' : ''}"></span>`;
+      s += id ? `<span class="got${mult > 1 && teamIdOf(id) === team ? ' mate' : ''}" style="--tc:${giftColor(id)[1]}" data-id="${id}"><img alt="" src="${this.art.icon(id)}"></span>` : `<span class="${i === at ? 'now' : ''}"></span>`;
     }
-    this.html(this.shelf, s + `<span class="boss ${at >= CFG.islands ? 'now' : ''}"></span>`);
+    if (mult > 1) s += `<em>×${mult}</em>`;
+    this.html(this.shelf, s + `<span class="boss ${at >= CFG.islands ? 'now' : ''}" data-id="crown"></span>`);
+  }
+  /** Middle of the crown on the shelf, in screen px of the game column. */
+  crownAt(): { x: number; y: number } {
+    const e = this.shelf.querySelector<HTMLElement>('.boss')!;
+    return { x: this.shelf.offsetLeft + e.offsetLeft + e.offsetWidth / 2, y: this.shelf.offsetTop + e.offsetTop + e.offsetHeight / 2 };
   }
   /** The icon of a gift jumps: it just made the score bigger. */
   work(id: string): void {
@@ -173,9 +182,12 @@ export class Ui {
   freeLine(): void {
     this.customLine = null;
   }
-  setGuess(t: Totals | null): void {
+  /** What the aimed throw would do: the new totals (not for the King) and one line in words. */
+  setGuess(t: Totals | null, line: string | null = null): void {
     this.guess = t;
+    this.plate = line;
   }
+  private plate: string | null = null;
   get counting(): boolean {
     return this.shown !== this.real;
   }
@@ -198,7 +210,7 @@ export class Ui {
 
   /** One big word at a time. `wait` lines up behind the word that is showing. */
   shout(text: string, o: { y?: number; size?: number; tone?: Tone; life?: number; tilt?: number; wait?: boolean } = {}): void {
-    const w: Word = { text, y: o.y ?? this.topZone + 32, size: o.size ?? 38, tone: o.tone ?? 'white', life: o.life ?? 0.8, tilt: o.tilt ?? -5 };
+    const w: Word = { text, y: o.y ?? this.topZone + 42, size: o.size ?? 38, tone: o.tone ?? 'white', life: o.life ?? 0.8, tilt: o.tilt ?? -5 };
     if (o.wait && this.word) {
       this.queue = [...this.queue.slice(-1), w];
       return;
@@ -242,7 +254,9 @@ export class Ui {
 
   // ---------------------------------------------------------------- gift screen
 
-  showGifts(offer: readonly string[], partners: readonly (string | null)[], o: { head: string; next: string }): void {
+  showGifts(offer: readonly string[], order: readonly string[], o: { head: string; next: string }): void {
+    const own: Record<string, number> = {};
+    for (const id of order) own[id] = (own[id] ?? 0) + 1;
     this.text(this.giftHead, o.head);
     this.text(this.giftGoal, o.next);
     this.cards.classList.remove('done');
@@ -261,12 +275,11 @@ export class Ui {
         el('b', '', name).textContent = w;
         name.append(' ');
       }
-      const mate = partners[i];
-      if (mate) {
-        const p = el('div', 'pair', txt);
-        el('img', '', p).src = this.art.icon(mate);
-        p.append('と なかよし');
-      }
+      // a card that makes the team stronger says so: everything is worth twice as much again
+      const after = teamMult({ ...own, [id]: (own[id] ?? 0) + 1 });
+      const p = el('div', after > teamMult(own) ? 'pair up' : 'pair', b);
+      el('img', '', p).src = this.art.face(teamIdOf(id), JOY);
+      if (after > teamMult(own)) p.append(`なかま ×${after}`);
       this.films.push({ c: cv.getContext('2d')!, id, w: 0, h: 0, dpr: 1 });
       b.addEventListener('click', () => {
         if (this.cards.classList.contains('done')) return;
@@ -333,7 +346,7 @@ export class Ui {
     const near = o.win ? '' : `<div class="near">しま ${o.island} の めあてまで あと ${short(o.short)}</div><div class="meter"><i style="transform:scaleX(${clamp(o.share, 0.02, 1).toFixed(3)})"></i></div>`;
     const team = o.team.map((id) => `<img alt="${giftText(id)}" src="${this.art.icon(id)}">`).join('');
     this.openSheet(
-      `<div class="head">${o.win ? 'おうさまの おまつり！' : 'きょうは ここまで！'}</div><div class="big">${full(o.score)}</div>` +
+      `<div class="head">${o.win ? 'おうさまの おまつり！' : 'おうさまも にっこり！'}</div><div class="big">${full(o.score)}</div>` +
         `<div class="best${o.isBest ? ' new' : ''}">${o.isBest ? 'しんきろく！' : `さいこう ${full(o.best)}`}</div>${near}<div class="team">${team}</div>`,
       'もういちど',
     );
@@ -355,6 +368,7 @@ export class Ui {
     this.text(this.score, big);
     this.score.classList.toggle('guess', !!g);
     this.score.classList.toggle('win', !!g && guessed >= this.goal);
+    this.score.classList.toggle('met', !g && this.customLine === null && this.shown >= this.goal);
     const push = g ? 1.06 : 1 + clamp((this.real - this.shown) / (this.real + 1), 0, 1) * 0.24, fit = Math.min(1, (this.W - 24) / (big.length * 25));
     this.style(this.score, `scale(${(push * fit).toFixed(3)})`);
     const share = clamp(this.shown / this.goal, 0, 1);
@@ -362,7 +376,8 @@ export class Ui {
     this.style(this.ghost, `scaleX(${(g ? clamp(guessed / this.goal, 0, 1) : 0).toFixed(3)})`);
     this.bar.classList.toggle('full', share >= 1 || (!!g && guessed >= this.goal));
     const t = g ?? this.now;
-    this.html(this.sum, this.customLine ?? `てん ${full(t.bank)} × <em>✿</em>${t.sum}`);
+    this.sum.classList.toggle('plate', this.plate !== null);
+    this.html(this.sum, this.plate ?? this.customLine ?? `てん ${full(t.bank)} × <em>✿</em>${t.sum}`);
 
     if (this.word) {
       this.word.age += dt;

@@ -1,9 +1,9 @@
 {
   "id": "kororin-dice",
   "prefix": "kororin-",
-  "title": "ころりんダイス",
-  "shortName": "ころりんダイス",
-  "description": "おひさまの しまで サイコロの なかまを なげて、ころりん。となりも いっしょに ころがるよ。",
+  "title": "はなころダイス",
+  "shortName": "はなころ",
+  "description": "サイコロの なかまを しまへ ぽーん。となりも ころころ、はなが ひらいて てんが どっかーん！",
   "backdrop": "#7fd4f5",
   "themeColor": "#7fd4f5",
   "publicBase": "/kororin-dice/",
