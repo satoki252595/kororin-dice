@@ -140,6 +140,8 @@ class Kororin implements Game {
     this.view.wardrobe.on = app.save.data.wear;
     this.view.setTheme(this.show.season, true);
     this.view.reset(1);
+    // a very first run always begins on the meadow: built while the title is looked at
+    if (!app.save.data.done && this.show.season) this.view.prepare(0);
     this.applySound();
   }
 
