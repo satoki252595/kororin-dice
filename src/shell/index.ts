@@ -1,0 +1,20 @@
+/** The phone shell. `src/demo/main.ts` uses every part and is the reference for the wiring. */
+export * from './config';
+export * from './viewport';
+export * from './startGate';
+export * from './loop';
+export * from './lifecycle';
+export * from './pointer';
+export * from './fps';
+export * from './quality';
+export * from './repaint';
+export * from './glguard';
+export * from './audio';
+export * from './audioManifest';
+export * from './debug';
+export * from './hud';
+export * from './app';
+export * from './save';
+export * from './pwa';
+export { tapOverlay, toast } from './overlay';
+export * from '../sim/rng';
