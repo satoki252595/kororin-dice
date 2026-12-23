@@ -1,0 +1,36 @@
+{
+  "name": "kororin-dice",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "serve": "node tools/serve.mjs 8080 dist",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "vite build && playwright test",
+    "bots": "node tools/bots/run.mjs",
+    "bots:selftest": "node --disable-warning=ExperimentalWarning tools/bots/selftest.mjs",
+    "shots": "node tools/shots.mjs",
+    "frametime": "node tools/frametime.mjs",
+    "audio": "node tools/audio/build.mjs",
+    "audio:check": "node tools/audio/check.mjs",
+    "audio:proof": "node tools/audio/proof.mjs",
+    "icons": "node tools/release/icons.mjs",
+    "licenses": "node tools/release/licenses.mjs",
+    "rehearse": "node tools/release/rehearse.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "^22.20.8",
+    "@types/three": "0.170.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.0",
+    "vitest": "^5.1.2"
+  },
+  "description": "",
+  "dependencies": {
+    "three": "0.170.0"
+  }
+}

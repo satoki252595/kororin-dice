@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.scratch/
+test-results/
+playwright-report/
+blob-report/
+.direnv/
+result
+result-*
+.DS_Store
+*.log
+*.wav
+.env
+.env.*

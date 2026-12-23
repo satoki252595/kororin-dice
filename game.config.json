@@ -1,0 +1,11 @@
+{
+  "id": "kororin-dice",
+  "prefix": "kororin-",
+  "title": "ころりんダイス",
+  "shortName": "ころりんダイス",
+  "description": "おひさまの しまで サイコロの なかまを なげて、ころりん。となりも いっしょに ころがるよ。",
+  "backdrop": "#7fd4f5",
+  "themeColor": "#7fd4f5",
+  "publicBase": "/kororin-dice/",
+  "testPort": 4182
+}
