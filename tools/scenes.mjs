@@ -60,6 +60,17 @@ const lostRun = async (p, o) => {
   await step(p, 50);
 };
 
+/** To the last throw of island 1, with nothing popped before. */
+const last = async (p) => {
+  await p.evaluate(() => {
+    const d = window.__dbg;
+    for (let i = 0; i < 3000 && !(d.state().ui.word ?? '').includes('さいごの'); i++) {
+      const s = d.state();
+      if (s.ready && !s.rolling && s.throwsLeft > 1) d.act({ type: 'throw', slot: 1, cell: s.board.findIndex((v, k) => v >= 0 && !s.lit.includes(k)) });
+      d.step(1);
+    }
+  });
+};
 const lesson = async (p, n) => {
   await p.evaluate(() => window.__dbg.lesson(5));
   await step(p, n);
@@ -162,6 +173,8 @@ export const scenes = [
   { label: 'result-top', seed: 5, setup: async (p) => { await king(p); await until(p, { word: 'じこ しんきろく' }); await step(p, 24); } },
   { label: 'farewell', seed: 4, setup: async (p) => { await lose(p, 'でも'); await step(p, 260); await act(p, { type: 'throw', slot: 1, cell: 19 }); await until(p, { word: 'よく がんばった' }); await step(p, 20); } },
   { label: 'lost-records', sheet: true, setup: async (p) => { await lostRun(p, { recs: ['okashi', 'sakura'] }); } },
+  { label: 'last-die', seed: 4, sheet: true, setup: async (p) => { await last(p); await step(p, 30); } },
+  { label: 'last-aim', seed: 4, setup: async (p) => { await last(p); await step(p, 120); await best(p); await step(p, 20); } },
   { label: 'lost', seed: 4, setup: async (p) => { await lose(p, 'でも'); await step(p, 260); await act(p, { type: 'throw', slot: 1, cell: 19 }); await until(p, { phase: 'over' }); await step(p, 50); } },
   { label: 'paused', seed: 5, setup: async (p) => { await team(p); await p.locator('.gs-hud .gs-btn').nth(1).tap(); } },
 ];

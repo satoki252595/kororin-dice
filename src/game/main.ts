@@ -3,7 +3,7 @@ import manifest from '../audio/manifest.json';
 import { Portraits, type FilmSource } from '../art/portraits';
 import { bootGame, GAME, isDebug, type App, type AudioManifest, type Booted, type FrameInfo, type Game, type GameRect, type PointerHandlers } from '../shell';
 import { botMove } from '../sim/bots';
-import { GIFTS, LEADERS, rng, STAKES, TWISTS } from '../sim/core';
+import { CFG, GIFTS, LEADERS, rng, STAKES, TWISTS } from '../sim/core';
 import { Book, type Tab } from './book';
 import { Director } from './director';
 import { GiftArt } from './giftart';
@@ -115,6 +115,7 @@ class Kororin implements Game {
           app.telemetry.push({ t: 'over', ...plan, ...o, team: this.show.S.order });
           return out;
         },
+        mapComes: () => void setTimeout(() => void this.pics.prepare('lands'), 2500),
         again: (plan) => {
           app.save.data.runs++;
           return plan.mode === 'day' ? this.daily().plan : this.newPlan();
@@ -253,6 +254,9 @@ class Kororin implements Game {
     let king: Promise<Raw>;
     this.view.later(0.4, () => (king = this.kingHead(shot.king)));
     this.view.later(0.5, () => this.share.prepare(shot, king, this.castHeads(shot.king)));
+    // then what the next tap needs: the island of the next run and the faces of the home
+    this.view.later(1.3, () => this.view.prepare(this.show.season));
+    this.view.later(1.6, () => void this.pics.prepare('faces'));
   }
   private kingHead(v: number): Promise<Raw> {
     return this.view.headsLater([{ v, crown: true }], 1, KING_PX);
@@ -310,7 +314,10 @@ class Kororin implements Game {
   /** Twist, leader and flag of this run in words, for the pause. */
   rules(): string[] {
     const { S, plan } = this.show, t = S.isl.twist;
-    return [...(t ? [TWISTS[t.id].words] : []), ...(plan.leader ? [`${leaderName(plan.leader)}：${LEADERS[plan.leader]!.words}`] : []), ...(plan.stake ? [`はた ${plan.stake}：${STAKES[plan.stake - 1]!.words}`] : [])];
+    const own = [...(t ? [TWISTS[t.id].words] : []), ...(plan.leader ? [`${leaderName(plan.leader)}：${LEADERS[plan.leader]!.words}`] : []), ...(plan.stake ? [`はた ${plan.stake}：${STAKES[plan.stake - 1]!.words}`] : [])];
+    const last = (S.cfg ?? CFG).last ?? 1;
+    // in every run; it stands where there is room for it
+    return own.length < 3 && last > 1 ? [...own, `さいごの なげは てん ${last}ばい`] : own;
   }
   seed = (): number => this.show.seed;
   stage = (): number => this.show.S.island + 1;

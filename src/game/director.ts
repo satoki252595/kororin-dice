@@ -39,6 +39,8 @@ export interface DirectorHooks {
   count(plan: RunPlan, t: Tally): void;
   /** The run is over: enter it, and say what it opened. */
   finished(plan: RunPlan, o: Finished): Outcome;
+  /** This run has a map: a quiet moment to make its pictures. */
+  mapComes(): void;
   /** The run after this one. */
   again(plan: RunPlan): RunPlan;
   offered(ids: readonly string[]): void;
@@ -180,7 +182,7 @@ export class Director {
     this.port.track('menu');
   }
   private progress(): Progress {
-    return { ...this.plan, rules: RULES, cmds: this.cmds };
+    return { ...this.plan, rules: this.plan.rules ?? RULES, cmds: this.cmds };
   }
   /** The picture of an island: that of its twist, else the one of its number. */
   private themeOf(twist: TwistId | null, island: number, king = false): number {
@@ -264,7 +266,8 @@ export class Director {
     ui.showHud(true);
     ui.setShelf(this.team, S.island);
     ui.setIsland({ goal: isl.goal, star: isl.star, king, starVal: this.starVal });
-    ui.setLeft(isl.throwsLeft, S.hearts, king);
+    ui.setLeft(isl.throwsLeft, S.hearts, king, this.lastMult);
+    view.lastDie = false;
     ui.setTotals({ bank: this.bank, sum: bloomOf(this.petals) }, true);
     view.crownAt = ui.crownAt();
     this.lesson();
@@ -290,6 +293,9 @@ export class Director {
       if (S.leader === 'nyan') view.later(wait + 0.8, () => this.work('lead'));
       for (const [id, at] of [['f0', 0], ['f1', 1], ['f4', 2], ['t0', 3]] as const) if (lv(S.gifts, id)) view.later(wait + 0.7 + at * 0.12, () => this.work(id));
     }
+    if (isl.thrown) view.later(wait + 0.6, () => this.lastCall());
+    // the islets of the map are drawn while the player looks at the first island of a run with a map
+    if (this.plan.map && !king) this.hooks.mapComes();
     this.showLit();
   }
 
@@ -316,6 +322,19 @@ export class Director {
     const on = this.teach && this.S.island === 0 && !this.S.isl.king;
     this.ui.setNote(on && !this.cmds.length ? 'なげると まわりが つぎの こに かわる' : null);
     this.ui.setOrder(on);
+  }
+  /** What the throw that comes now counts: 5 for the last one of an island. */
+  private get lastMult(): number {
+    const { S } = this;
+    return !S.isl.king && S.isl.throwsLeft === 1 ? (S.cfg ?? CFG).last ?? 1 : 1;
+  }
+  /** The last die of the island: it glows, and everybody hears what it is worth. */
+  private lastCall(): void {
+    const n = this.lastMult;
+    this.view.lastDie = n > 1;
+    if (n <= 1) return;
+    this.ui.shout(`さいごの なげ！ てん ${n}ばい`, { size: 28, tone: 'hot', life: 1.5, tilt: -3, wait: true });
+    this.port.sfx('goal');
   }
   private get starVal(): number {
     return (this.S.cfg ?? CFG).starVal;
@@ -450,7 +469,7 @@ export class Director {
       return true;
     }
     view.hand[slot] = -1;
-    view.gold[slot] = false;
+    view.gold[slot] = view.lastDie = false;
     const left = Math.max(0, (S.isl === isl ? isl.throwsLeft : 0));
     ui.setLeft(S.isl === isl ? left : isl.throwsLeft, S.hearts, false);
     const bloom = ev.find((e) => e.t === 'bloom') as Of<'bloom'> | undefined;
@@ -561,7 +580,9 @@ export class Director {
       const f = this.finish;
       this.finish = null;
       f?.(false);
-      if (o.bloom) view.later(0.12, () => this.playBloom(o.bloom!, ev, o.island));
+      // the last throw of the island: its five times is seen before the flowers open
+      const r = ev.find((e) => e.t === 'result') as Of<'result'>, five = (this.S.cfg?.last ?? 1) > 1 && !o.isl.throwsLeft && r.pops > 0;
+      if (o.bloom) view.later(five ? 0.7 : 0.12, () => this.playBloom(o.bloom!, ev, o.island));
     });
   }
   private moveOn(cells: Of<'move'>['cells'], isl: Island): void {
@@ -707,6 +728,7 @@ export class Director {
     this.petals = [...r.petals];
     ui.setTotals({ bank: this.bank, sum: bloomOf(this.petals) });
     if (r.mult > 1 && r.pops) {
+      if (last) ui.clearWords(); // no word before it may take its moment
       ui.shout(`てん ${r.mult}ばい！`, { size: 40, tone: 'gold', life: 0.8, wait: true });
       port.sfx('step', { step: 4 });
       view.feel(JOY, 0.7);
@@ -745,7 +767,8 @@ export class Director {
     // a die that the kitten brings appears when it arrives
     view.handAge[slot] = !quick && ev.some((e) => e.t === 'bonus') ? -0.8 : 0;
     port.sfx('refill', { gain: 0.5 });
-    ui.setLeft(isl.throwsLeft, S.hearts, false);
+    ui.setLeft(isl.throwsLeft, S.hearts, false, this.lastMult);
+    this.lastCall();
     // animals of a "よく でる" gift arrive with a sparkle
     for (let v = 0; v < 6; v++) {
       const mine = lv(S.gifts, `mo${v}`) && !quick ? refill.cells.filter((i) => board[i] === v) : [];

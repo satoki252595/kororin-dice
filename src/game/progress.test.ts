@@ -144,6 +144,16 @@ describe('the save', () => {
     expect(d.run).not.toBeNull();
     expect(d.run!.recs).toBeUndefined();
   });
+  it('a run of the rules before the last throw counted five times can be finished by them', () => {
+    const d = freshSave();
+    d.run = { ...plainPlan(5), rules: 3, cmds: [] };
+    expect(repair(d)).toBe(false);
+    const { S } = createRun(planOptions(d.run!));
+    expect([S.isl.goal, S.cfg!.last]).toEqual([20000, 1]);
+    expect(createRun(planOptions(plainPlan(5))).S.isl.goal).toBe(31000);
+    d.run = { ...plainPlan(5), rules: 2, cmds: [] };
+    expect(repair(d)).toBe(true);
+  });
   it('survives every kind of damage', () => {
     const broken: Record<string, unknown> = {
       ...freshSave(), runs: 'x', pops: [1, 2], chain: [1, 2, 3, 4, 5, null], wear: ['silk', '', '', '', '', ''], lands: { hara: 'much', umi: 5 }, leader: 'nobody', flag: 7, stake: 99, seen: [3],

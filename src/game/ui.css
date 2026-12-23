@@ -61,6 +61,7 @@
 .k-fav .txt { display: inline-block; margin: 0 -8px; }
 .k-fav .txt, .k-left .txt { font-size: 14px; color: #fff; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; white-space: nowrap; }
 .k-left.last .pic { background: #ff4d8d; color: #fff; animation: k-beat .5s infinite alternate; }
+.k-left .txt.five { color: #fff36b; }
 .k-left .heart { position: absolute; right: -5px; top: -11px; width: 24px; height: 24px; }
 @keyframes k-beat { to { transform: scale(1.12); } }
 @keyframes k-chip { to { transform: scale(1.05); } }

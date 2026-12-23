@@ -132,6 +132,51 @@ test('a new flag is chosen for the player, said once, and one tap goes back; eve
   await expect(line).toHaveCount(0);
 });
 
+test('no picture makes a frame wait for the GPU on the way to the home, into a new run and to the map', async ({ page }) => {
+  await saved(page, played);
+  await page.addInitScript(() => {
+    const w = window as unknown as { waits: number }, p = WebGL2RenderingContext.prototype, old = p.readPixels as (...a: unknown[]) => void;
+    w.waits = 0;
+    p.readPixels = function (this: WebGL2RenderingContext, ...a: unknown[]) {
+      if (typeof a[6] !== 'number') w.waits++; // into memory of the page, not into a buffer of the GPU
+      old.apply(this, a);
+    } as typeof p.readPixels;
+  });
+  await open(page);
+  await startGame(page);
+  await run(page, (d) => {
+    d.freeze(true);
+    d.jump(6, { seed: 5 });
+    d.step(120);
+    d.act({ type: 'throw', slot: 1, cell: 19 });
+    for (let i = 0; i < 900 && d.state().phase !== 'over'; i++) d.step(5);
+    d.freeze(false);
+  }, 0);
+  await page.waitForTimeout(3000);
+  const zero = (): Promise<unknown> => page.evaluate(() => ((window as unknown as { waits: number }).waits = 0));
+  const waits = (): Promise<number> => page.evaluate(() => (window as unknown as { waits: number }).waits);
+  await zero();
+  await page.getByRole('button', { name: 'ホーム' }).tap();
+  await expect(page.locator('.k-home .leaders img').first()).toBeVisible();
+  await page.locator('[data-play=new]').tap();
+  await expect.poll(async () => (await state(page)).ready).toBe(true);
+  await page.waitForTimeout(4000);
+  await run(page, (d) => {
+    d.freeze(true);
+    for (let i = 0; i < 9000 && (d.state().phase as string) !== 'map'; i++) {
+      const s = d.state() as unknown as { phase: string; ready: boolean; rolling: boolean };
+      if (s.phase === 'miss') d.act({ type: 'again' });
+      else if (s.phase === 'gift') d.act({ type: 'gift', i: 0 });
+      else if (s.ready && !s.rolling) d.act(d.advise('plan:match'));
+      d.step(5);
+    }
+    d.freeze(false);
+  }, 0);
+  await expect(page.locator('.k-isle img.land').first()).toBeVisible();
+  expect(await page.locator('.k-isle img.land').first().evaluate((e: HTMLImageElement) => e.src.length)).toBeGreaterThan(2000);
+  expect(await waits()).toBe(0);
+});
+
 test('coming back to the open picture book or share picture shows the resume screen, and the book is still there', async ({ page }) => {
   await open(page);
   await startGame(page);

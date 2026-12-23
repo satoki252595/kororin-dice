@@ -247,9 +247,9 @@ export class Ui {
     this.fav.classList.toggle('off', o.star < 0);
     if (o.star >= 0) this.html(this.fav, `<span class="pic"><img alt="" src="${this.art.face(o.star, JOY)}"></span><span class="txt">ほし ×${o.starVal}</span>`);
   }
-  setLeft(n: number, hearts: number, king: boolean): void {
+  setLeft(n: number, hearts: number, king: boolean, mult = 1): void {
     this.left.classList.toggle('last', n === 1 && !king);
-    this.html(this.left, `<span class="pic">${n}${hearts > 0 && !king ? HEART : ''}</span><span class="txt">のこり</span>`);
+    this.html(this.left, `<span class="pic">${n}${hearts > 0 && !king ? HEART : ''}</span><span class="txt${mult > 1 ? ' five' : ''}">${mult > 1 ? `てん×${mult}` : 'のこり'}</span>`);
   }
   /** The true numbers of the island. The big number runs after them. */
   setTotals(t: Totals, jump = false): void {

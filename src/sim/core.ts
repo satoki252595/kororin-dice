@@ -61,7 +61,7 @@ export const BUD_CELLS = [nearestCell(52, TOP + 94), nearestCell(322, TOP + 94),
  * Which rules these are. Raise it with every change in src/sim that changes a run: a saved run is
  * its seed and its commands, and played by other rules it would be another run.
  */
-export const RULES = 3;
+export const RULES = 4;
 
 /** The neighbours of a cell in clockwise order (for the pinwheel). */
 export const RING: number[][] = CELLS.map((c, i) => NB[i]!.slice().sort((a, b) => Math.atan2(CELLS[a]!.y - c.y, CELLS[a]!.x - c.x) - Math.atan2(CELLS[b]!.y - c.y, CELLS[b]!.x - c.x)));
@@ -91,8 +91,12 @@ export const DESIGN: Config = {
 /** The game. What differs from the brief, and why, is in the report of the round. */
 export const CFG: Config = {
   ...DESIGN, kingForAll: true, mixOffer: true,
-  goals: [20000, 40000, 250000, 750000, 3600000], pairs: true,
+  goals: [31000, 55000, 400000, 1230000, 5850000], last: 5, pairs: true,
   team: 2, pw: 4, near: 5, smallCap: 9, crown: 0.06, cats: 4, catDice: 3, more: 2, first: 12,
+};
+/** Rules of older releases that a saved run can still be finished by. */
+export const OLD_RULES: Record<number, Config> = {
+  3: { ...CFG, last: 1, goals: [20000, 40000, 250000, 750000, 3600000] },
 };
 /** Goal of island 1 in the very first run of a player: nobody loses their first island. */
 export const FIRST_GOAL = 10000;
@@ -377,6 +381,7 @@ export function simulate(isl: Pick<Island, 'board' | 'buds' | 'petals' | 'star'>
   if (lv(gifts, 'p2') && cats >= cfg.cats) bonusThrow = 1;
   throwMult *= cfg.always ** lv(gifts, 't5');
   if (ctx.first) throwMult *= cfg.first ** lv(gifts, 't3');
+  if (ctx.last) throwMult *= cfg.last ?? 1;
   chips *= throwMult;
   if (cfg.team !== 1) chips = Math.round(chips * teamMult(gifts, cfg));
   // every ぱお that hopped into the crown makes all later てん grow
@@ -385,7 +390,7 @@ export function simulate(isl: Pick<Island, 'board' | 'buds' | 'petals' | 'star'>
 }
 
 /** What the aim preview, the bots and the run itself pass to `simulate`. */
-export const contextOf = (S: RunState, cfg: Config = S.cfg ?? CFG): SimContext => ({ gifts: S.gifts, first: S.isl.thrown === 0, crowns: S.kingMult - 1, cfg, leader: S.leader ?? null });
+export const contextOf = (S: RunState, cfg: Config = S.cfg ?? CFG): SimContext => ({ gifts: S.gifts, first: S.isl.thrown === 0, last: !S.isl.king && S.isl.throwsLeft === 1, crowns: S.kingMult - 1, cfg, leader: S.leader ?? null });
 
 /** The spots where this die would pop something: the page lights them, so nobody has to hunt. */
 export function popSpots(isl: Pick<Island, 'board'> & Partial<Island>, v: number, gifts: Gifts, leader: string | null = null): number[] {

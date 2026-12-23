@@ -71,7 +71,7 @@ test('from the first result to the home, a leader, and a run with a map', async 
   await expect(page.getByText('はなの よこに なげると はなびら +1')).toBeVisible();
   await page.getByRole('button', { name: 'しまへ でかける' }).tap();
   await expect.poll(async () => (await state(page)).ready).toBe(true);
-  expect(await state(page)).toMatchObject({ leader: 'piyo', cmds: 0, goal: 20000, plan: { mode: 'free', map: true, stake: 0 } });
+  expect(await state(page)).toMatchObject({ leader: 'piyo', cmds: 0, goal: 33200, plan: { mode: 'free', map: true, stake: 1 } });
   await expect(page.locator('.k-lead')).toBeVisible();
   expect(problems()).toEqual([]);
 });

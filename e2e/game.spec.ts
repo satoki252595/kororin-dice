@@ -266,6 +266,41 @@ test('three sizes of ending: a lost run says goodbye in about 4 s, a new best ge
   }
 });
 
+test('the last throw of an island is announced, counts five times, and the forecast says so', async ({ page }) => {
+  await open(page);
+  await startGame(page);
+  const r = await run(page, (d) => {
+    d.freeze(true);
+    d.start(4, 1);
+    const words = new Set<string>(), left = (): string => document.querySelector('.k-left')!.textContent!;
+    for (let i = 0; i < 3000 && !(d.state().throwsLeft === 1 && d.state().ready && !d.state().rolling); i++) {
+      const s = d.state();
+      if (s.ready && !s.rolling) d.act({ type: 'throw', slot: 1, cell: s.board.findIndex((v, k) => v >= 0 && !s.lit.includes(k)) });
+      d.step(3);
+    }
+    for (let i = 0; i < 60; i++) {
+      if (d.state().ui.word) words.add(d.state().ui.word!);
+      d.step(2);
+    }
+    const sign = left(), a = d.advise('plan:match')!;
+    d.act({ type: 'aim', slot: a.slot, cell: a.cell });
+    d.step(3);
+    const guess = d.state().ui.guess;
+    d.act(a);
+    const s = d.state();
+    for (let i = 0; i < 400; i++) {
+      if (d.state().ui.word) words.add(d.state().ui.word!);
+      d.step(1);
+    }
+    return { words: [...words], sign, guess, reached: s.reached };
+  }, 0);
+  expect(r.words).toContain('さいごの なげ！ てん 5ばい');
+  expect(r.words).toContain('てん 5ばい！');
+  expect(r.sign).toContain('てん×5');
+  expect(r.guess).toBeGreaterThan(0);
+  expect(r.reached).toBe(r.guess);
+});
+
 test('closing the page in the middle of the finale keeps the score', async ({ page }) => {
   await open(page);
   await startGame(page);

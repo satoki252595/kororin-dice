@@ -131,6 +131,8 @@ export class View {
   kingHome = false;
   /** Golden fire behind the thrown die. */
   blaze = false;
+  /** The dice in the tray are for the last throw of the island: they glow. */
+  lastDie = false;
   title = true;
   /** The dashed way of a thumb that shows how to throw. */
   hint: { slot: number; cell: number } | null = null;
@@ -164,7 +166,10 @@ export class View {
   private readonly bloom: FlowerField;
   private island: IslandView | null = null;
   private old: IslandView | null = null;
-  private ready: { theme: number; view: IslandView } | null = null;
+  private ready: { theme: number; view: IslandView; jobs: (() => void)[] } | null = null;
+  private after = -1;
+  /** Gone from the stage, thrown away after the next picture: until then their shaders can be used again. */
+  private trash: (() => void)[] = [];
   private islet: THREE.Mesh | null = null;
   private flyers: Flyer[] = [];
   private minis: Flyer[] = [];
@@ -214,7 +219,12 @@ export class View {
         e.z = this.layout.cells[i]!.z;
       }
     }
-    if (moved && this.theme >= 0) this.setTheme(this.theme, true);
+    if (moved && this.theme >= 0) {
+      this.dropReady();
+      const { theme, after } = this;
+      this.theme = -1; // the size of the island has changed
+      this.setTheme(theme, true, after);
+    }
     else this.placeIslet();
   }
 
@@ -225,16 +235,17 @@ export class View {
     v.group.visible = false;
     return v;
   }
-  /** Build the next island in advance (on a quiet screen), so the journey does not stutter. */
+  /** Build the next island in advance, a part with every picture, so that no frame is long. */
   prepare(theme: number): void {
     if (this.ready?.theme === theme) return;
     this.dropReady();
-    const view = this.build(theme);
-    this.ready = { theme, view };
-    view.group.traverse((o) => {
-      const map = o instanceof THREE.Mesh ? (o.material as THREE.MeshBasicMaterial).map : null;
+    const view = this.build(theme), jobs: (() => void)[] = [];
+    for (let i = 0; i < 3; i++) jobs.push(() => void view.step());
+    for (let i = 0; i < 2; i++) jobs.push(() => {
+      const map = view.group.children.flatMap((o) => ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).map ?? [])[i];
       if (map) this.renderer.initTexture(map);
     });
+    this.ready = { theme, view, jobs };
   }
   private dropReady(): void {
     if (!this.ready) return;
@@ -244,31 +255,42 @@ export class View {
   }
   private dropOld(): void {
     if (!this.old) return;
-    this.scene.remove(this.old.group);
-    this.old.dispose();
+    const { old } = this;
+    this.scene.remove(old.group);
+    this.trash.push(() => old.dispose());
     this.old = null;
   }
   /** `now`: be there; otherwise the old island drifts away and the new one floats in. */
   setTheme(theme: number, now: boolean, after = Math.min(theme + 1, KING_THEME)): void {
     const T = THEMES[theme]!;
     this.dropOld();
-    if (now && this.ready) this.dropReady();
-    const next = this.ready?.theme === theme ? this.ready.view : this.build(theme);
-    if (this.ready?.theme === theme) this.ready = null;
-    this.old = this.island;
-    this.island = next;
-    next.group.visible = true;
-    this.theme = theme;
+    if (now && this.island && this.theme === theme) {
+      // the same picture again: the island stays
+      this.island.thump(0, 0, 0);
+      this.island.group.position.set(0, 0, 0);
+    } else {
+      if (now && this.ready?.theme !== theme) this.dropReady();
+      const next = (this.ready?.theme === theme ? this.ready.view : this.build(theme)).complete();
+      if (this.ready?.theme === theme) this.ready = null;
+      this.old = this.island;
+      this.island = next;
+      next.group.visible = true;
+      this.theme = theme;
+      if (now) this.dropOld();
+    }
     this.travel = now ? 1 : 0;
-    if (now) this.dropOld();
     this.sky.setTheme(T, now);
     this.clouds.setTheme(T);
-    if (this.islet) {
-      this.scene.remove(this.islet);
-      disposeAll(this.islet);
+    if (this.after !== after || !this.islet) {
+      const { islet } = this;
+      if (islet) {
+        this.scene.remove(islet);
+        this.trash.push(() => disposeAll(islet));
+      }
+      this.after = after;
+      this.islet = createIslet(THEMES[after]!, 0.62);
+      this.scene.add(this.islet);
     }
-    this.islet = createIslet(THEMES[after]!, 0.62);
-    this.scene.add(this.islet);
     this.placeIslet();
   }
   get themeId(): string {
@@ -820,6 +842,8 @@ export class View {
     r.clear();
     r.render(this.sky.scene, this.sky.camera);
     r.render(this.scene, L.camera);
+    for (const drop of this.trash.splice(0)) drop();
+    this.ready?.jobs.shift()?.();
   }
 
   private drawTitle(): void {
@@ -1040,6 +1064,13 @@ export class View {
       let px = L.nearAt(h.x, h.y + (king ? 26 : 20) * unit, 9, this.P);
       this.parts.put(sel ? 'padGold' : 'pad', this.P.x, this.P.y, this.P.z, wide * px, wide * 0.72 * px, 0, '#ffffff');
       if (v < 0 || held || grow <= 0.02) continue;
+      if (this.lastDie && !king) {
+        // a sun behind each of the last dice, the chosen one larger
+        px = L.nearAt(h.x, h.y, 8.8, this.P);
+        const w = (sel ? 132 + Math.sin(T * 6) * 8 : 92) * unit * px;
+        this.parts.put('halo', this.P.x, this.P.y, this.P.z, w, w, T * 0.7, '#ffb000');
+        this.parts.put('halo', this.P.x, this.P.y, this.P.z + 0.001, w * 0.8, w * 0.8, -T, '#fff36b');
+      }
       const size = (king ? 86 : sel ? 68 : 54) * unit * grow, bob = sel ? Math.abs(Math.sin(T * 5)) * 7 : Math.sin(T * 2.5 + s) * 2;
       px = L.nearAt(h.x, h.y - bob, 8, this.P);
       M.copy(L.camera.matrixWorld).setPosition(this.P);
@@ -1137,6 +1168,13 @@ export class View {
   }
   /** The six islands as little islets, each with the piece of its twist. */
   lands(size: number): HTMLCanvasElement {
+    return this.landsBy((cam, fill, group) => this.snap(6 * size, size, cam, fill, group));
+  }
+  /** The same without a frame that waits for the GPU. */
+  landsLater(size: number): Promise<Raw> {
+    return this.landsBy((cam, fill, group) => this.staged(fill, () => takePicture(this.renderer, this.scene, cam, 6 * size, size), group));
+  }
+  private landsBy<T>(take: (cam: THREE.Camera, fill: () => void, group: THREE.Group) => T): T {
     const group = new THREE.Group(), cell = 3, e = 0.5, dist = 40, cam = new THREE.OrthographicCamera(-3 * cell, 3 * cell, cell / 2, -cell / 2, 1, 200), { M } = this;
     cam.position.set(0, Math.sin(e) * dist, Math.cos(e) * dist);
     cam.lookAt(0, 0, 0);
@@ -1147,7 +1185,7 @@ export class View {
       m.position.set(x(i), y, 0);
       group.add(m);
     });
-    const pic = this.snap(6 * size, size, cam, () => {
+    const pic = take(cam, () => {
       const put = (kind: Parameters<Pieces['add']>[0], i: number, dx: number, dy: number, dz: number, s: number): void => {
         this.pieces.add(kind, M.makeRotationX(kind === 'ice' || kind === 'candy' ? 0.5 : 0).scale(this.Q.setScalar(s)).setPosition(x(i) + dx, y + 0.13 + dy, dz));
       };
@@ -1159,7 +1197,7 @@ export class View {
       put('candy', 4, 0.1, 0.18, 0.45, 0.95);
       this.crowns.add(x(5) + 0.1, y + 0.2, 0.5, 1.5);
     }, group);
-    disposeAll(group);
+    this.trash.push(() => disposeAll(group));
     return pic;
   }
 

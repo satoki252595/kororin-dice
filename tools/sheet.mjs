@@ -7,6 +7,9 @@ import { scenes } from './scenes.mjs';
 
 const size = option('size', '402x714'), dir = path.resolve(ROOT, option('from', '.scratch/shots/webkit'));
 const list = scenes.filter((s) => s.sheet || option('all') === 'yes'), cols = Number(option('cols', 8));
+// pictures of an older build must not pass as new ones
+const built = fs.statSync(path.join(ROOT, 'dist/index.html')).mtimeMs, old = list.filter((s) => !fs.existsSync(path.join(dir, `${s.label}-${size}.png`)) || fs.statSync(path.join(dir, `${s.label}-${size}.png`)).mtimeMs < built);
+if (old.length) throw new Error(`run tools/shots.mjs again, missing or older than the build: ${old.map((s) => s.label).join(', ')}`);
 const browser = await launch('chromium');
 try {
   const page = await browser.newPage({ viewport: { width: cols * 290 + 20, height: 800 } });

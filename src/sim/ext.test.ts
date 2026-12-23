@@ -1,6 +1,6 @@
 /** Island twists, leaders, flags, the map: whole runs with everything mixed. */
 import { describe, expect, it } from 'vitest';
-import { canPlace, contextOf, createRun, EMPTY, FIRST_GOAL, FLOWER, groupsFor, LEADERS, MUSH, netMoves, popSpots, rng, ROCK, simulate, STAKES, TWISTS, WHEEL } from './core';
+import { canPlace, CFG, contextOf, createRun, EMPTY, FIRST_GOAL, FLOWER, groupsFor, LEADERS, MUSH, netMoves, popSpots, rng, ROCK, simulate, STAKES, TWISTS, WHEEL } from './core';
 import type { Command, GameEvent, Run, RunOptions, SimResult } from './types';
 
 /** A seeded mixed player: mostly lit spots, sometimes anywhere. */
@@ -59,6 +59,31 @@ describe('content of the islands', () => {
     expect(bounces).toBeGreaterThan(100);
   });
 
+  it('the last throw of an island counts five times, in the preview and in the run; the King does not', () => {
+    let last = 0, king = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const g = createRun(mixed(seed)), { S } = g;
+      for (let m = 0; m < 200 && !S.over; m++) {
+        if (S.phase === 'gift' || S.phase === 'map') {
+          g.cmd({ type: S.phase === 'gift' ? 'gift' : 'isle', i: 0 });
+          continue;
+        }
+        const { isl } = S, ctx = contextOf(S), cell = isl.board.findIndex((v) => v >= 0), v = isl.king ? S.kingV! : S.hand[1]!;
+        const five = !isl.king && isl.throwsLeft === 1;
+        expect(!!ctx.last).toBe(five);
+        const look = simulate(isl, cell, v, isl.king, ctx), plain = simulate(isl, cell, v, isl.king, { ...ctx, last: false }), bank = isl.bank;
+        expect(look.throwMult).toBe(plain.throwMult * (five ? 5 : 1));
+        g.cmd({ type: 'throw', slot: 1, cell });
+        if (five) {
+          last++;
+          expect(isl.bank).toBe(bank + look.chips);
+        } else if (isl.king) king++;
+      }
+    }
+    expect(last).toBeGreaterThan(50);
+    expect(king).toBeGreaterThan(50);
+  });
+
   it('moving everybody at once ends where the rings, one after the other, end', () => {
     let twice = 0, thrown = 0;
     for (let seed = 1; seed <= 120; seed++) {
@@ -115,7 +140,7 @@ describe('content of the islands', () => {
 
   it('only a first run has the low first goal, and flags put rocks where no creature can go', () => {
     expect(createRun({ seed: 3, first: true }).S.isl.goal).toBe(FIRST_GOAL);
-    expect(createRun({ seed: 3 }).S.isl.goal).toBe(2 * FIRST_GOAL);
+    expect(createRun({ seed: 3 }).S.isl.goal).toBe(CFG.goals[0]);
     const { S } = createRun({ seed: 3, stake: 8 }), rocks = S.isl.board.filter((v) => v === ROCK).length;
     expect(rocks).toBe(3);
     expect(S.hearts).toBe(0);

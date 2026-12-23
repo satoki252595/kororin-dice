@@ -45,7 +45,7 @@ export interface StakeDef {
 }
 /** Cumulative: stake n applies rows 0..n-1. */
 export const STAKES: StakeDef[] = [
-  { words: 'めあてが すこし たかい', set: { goalMul: 1.1 } },
+  { words: 'めあてが すこし たかい', set: { goalMul: 1.07 } },
   { words: 'いわが 1つ', set: { rocks: 1 } },
   { words: 'ひらいた はなの まわりは 2ばい', set: { openBonus: 2 } },
   { words: 'めあてが もっと たかい', set: { goalMul: 1.15 } },

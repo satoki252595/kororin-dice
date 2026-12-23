@@ -67,6 +67,8 @@ export interface Config {
   mixOffer: boolean;
   /** A lost run also ends with the King (with a small circle). */
   kingForAll: boolean;
+  /** The last throw of an island counts this many times; without it once. */
+  last?: number;
   noPrime?: boolean;
   /** Stake ladder. */
   rocks?: number;
@@ -142,6 +144,8 @@ export interface SimResult {
 export interface SimContext {
   gifts: Gifts;
   first?: boolean;
+  /** The last throw of an island (never the King). */
+  last?: boolean;
   /** ぱお that already hopped into the crown. */
   crowns?: number;
   cfg?: Config;

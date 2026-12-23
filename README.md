@@ -54,7 +54,7 @@ Every twist, leader and flag has rows in `tools/bots/gates.json`; a bot policy t
 To look at one: `?dbg=1`, then `__dbg.play({ map: true, leader: 'usa', stake: 2 })`,
 `__dbg.jump(3, { force: 'cloud' })`, `__dbg.home()`, `__dbg.book('wear')`; `&day=2026-12-24` sets the day.
 
-**After a change of the rules raise `RULES` in `src/sim/core.ts`**: a saved run is replayed from its commands.
+**After a change of the rules raise `RULES` in `src/sim/core.ts`**: a saved run is replayed from its commands. Where the old rules can still be written as a config, keep them in `OLD_RULES`: a saved run is then finished by the rules it began with.
 Browsers for the tests: `npx playwright install chromium webkit`. Rendering sound needs `ffmpeg`.
 
 Nothing is published: the Pages workflow is manual and switched off. Licences: `LICENSES.md`.

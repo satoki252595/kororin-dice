@@ -482,7 +482,9 @@ export class IslandView {
   readonly group = new THREE.Group();
   readonly theme: Theme;
   private readonly ripple = { value: new THREE.Vector4(0, 0, 9, 0) };
-  private readonly fall: THREE.CanvasTexture;
+  private fall: THREE.CanvasTexture | null = null;
+  /** Parts that are not built yet: one of them fits into a frame. */
+  private readonly todo: (() => void)[];
   private readonly names: string[];
   private readonly repaints: Repaints;
 
@@ -491,12 +493,28 @@ export class IslandView {
     this.repaints = repaints;
     const id = ++islands;
     this.names = [`lawn${id}`, `fall${id}`];
-    this.group.add(lawnMesh(paintedTexture(repaints, this.names[0]!, 768, 1024, paintLawn(T, hx, hz, cells), [384, 512]), hx, hz, this.ripple));
+    this.todo = [
+      () => void this.group.add(lawnMesh(paintedTexture(repaints, this.names[0]!, 768, 1024, paintLawn(T, hx, hz, cells), [384, 512]), hx, hz, this.ripple)),
+      () => this.addEarth(T, hx, hz),
+      () => this.addThings(T, hx, hz),
+    ];
+  }
+  /** Build one more part; true when the island is complete. */
+  step(): boolean {
+    this.todo.shift()?.();
+    return !this.todo.length;
+  }
+  complete(): this {
+    while (!this.step());
+    return this;
+  }
+  private addEarth(T: Theme, hx: number, hz: number): void {
     seed = 101;
     const rim = ringGeo(hx, hz, [[0.0, 1.0, T.grass[2], 0], [-0.06, 1.035, T.grass[0], 0], [-0.27, 1.02, T.lip, 0], [-0.3, 0.97, T.lip, 0]], 96, false);
     const cliff = ringGeo(hx, hz, [[-0.2, 0.985, T.earth[0], 0.01], [-0.75, 0.95, T.earth[0], 0.04], [-1.0, 0.89, T.earth[1], 0.06], [-1.8, 0.7, T.earth[1], 0.12], [-2.6, 0.45, T.earth[2], 0.2], [-3.8, 0.03, T.earth[2], 0.05]], 30, true);
     this.group.add(new THREE.Mesh(mergeGeometries([rim, cliff]), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
-
+  }
+  private addThings(T: Theme, hx: number, hz: number): void {
     const parts: Geo[] = [];
     seed = 33;
     for (let i = 0; i < 26; i++) { // stones set in the cliff
@@ -513,7 +531,7 @@ export class IslandView {
     for (const [r, x, y, z] of [[0.17, -0.16, 0, 0], [0.23, 0.08, 0.02, 0.04], [0.15, 0.3, -0.02, 0]] as const) parts.push(paint(soft(r), '#ffffff', at(fx * 1.02 + x, -0.08 + y, fz * 1.015 + z * 0.7, 1, 0.6, 0.7)));
     this.group.add(new THREE.Mesh(mergeGeometries(parts), candyMaterial()));
 
-    this.fall = paintedTexture(repaints, this.names[1]!, 64, 256, paintFall(T.fall), [32, 128]);
+    this.fall = paintedTexture(this.repaints, this.names[1]!, 64, 256, paintFall(T.fall), [32, 128]);
     this.fall.wrapT = THREE.RepeatWrapping;
     const fall = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 3.4), new THREE.MeshBasicMaterial({ map: this.fall, transparent: true, side: THREE.DoubleSide }));
     fall.position.set(fx * 1.03, -1.76, fz * 1.02);
@@ -526,7 +544,7 @@ export class IslandView {
   }
   update(dt: number): void {
     this.ripple.value.z += dt;
-    this.fall.offset.y = (this.fall.offset.y + dt * 0.9) % 1;
+    if (this.fall) this.fall.offset.y = (this.fall.offset.y + dt * 0.9) % 1;
   }
   dispose(): void {
     for (const n of this.names) this.repaints.release(n);

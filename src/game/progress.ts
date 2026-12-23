@@ -3,7 +3,7 @@
  * clock in here (the day comes in from outside), so all of it can be tested with numbers.
  */
 import { SPECIES } from '../art/cast';
-import { LEADERS, RULES, STAKES, TWISTS } from '../sim/core';
+import { LEADERS, OLD_RULES, RULES, STAKES, TWISTS } from '../sim/core';
 import type { TwistId } from '../sim/ext-data';
 import type { Command, RunOptions } from '../sim/types';
 
@@ -25,8 +25,9 @@ export interface Progress {
   /** Islands of this run (Theme.id) where an older best was beaten; they are told on the result. */
   recs?: string[];
 }
-export type RunPlan = Omit<Progress, 'rules' | 'cmds'>;
-export const planOptions = (p: RunPlan): RunOptions => ({ seed: p.seed, leader: p.leader, stake: p.stake, map: p.map, force: p.force, first: p.first });
+/** `rules`: only in a run that is finished by the rules it began with. */
+export type RunPlan = Omit<Progress, 'rules' | 'cmds'> & { rules?: number };
+export const planOptions = (p: RunPlan): RunOptions => ({ cfg: OLD_RULES[p.rules ?? RULES], seed: p.seed, leader: p.leader, stake: p.stake, map: p.map, force: p.force, first: p.first });
 export const plainPlan = (seed: number): RunPlan => ({ seed, mode: 'free', day: null, leader: null, stake: 0, map: false, force: null, first: false });
 
 export interface SaveData {
@@ -112,7 +113,7 @@ export function repair(d: SaveData): boolean {
   for (const k of RUNS) {
     const r = d[k] as Partial<Progress> | null;
     if (!r) d[k] = null;
-    else if (r.rules !== RULES || !Number.isFinite(r.seed) || !Array.isArray(r.cmds) || (r.leader && !LEADERS[r.leader]) || (r.force && !TWISTS[r.force as TwistId]) || (r.mode === 'day') !== (k === 'dayRun')) {
+    else if ((r.rules !== RULES && !OLD_RULES[r.rules!]) || !Number.isFinite(r.seed) || !Array.isArray(r.cmds) || (r.leader && !LEADERS[r.leader]) || (r.force && !TWISTS[r.force as TwistId]) || (r.mode === 'day') !== (k === 'dayRun')) {
       d[k] = null;
       lost = true;
     } else {
