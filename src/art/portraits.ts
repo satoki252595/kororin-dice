@@ -1,0 +1,107 @@
+/**
+ * Portraits: the real 3D cast, rendered once into pixels, for the gift cards, the icons and the
+ * result card. The pixels stay in plain memory, so a canvas that WebKit empties can be repainted
+ * without the GPU.
+ */
+import * as THREE from 'three';
+import type { Repaints } from '../shell';
+import { CreatureField, Crowns, DIE, encode, poseMatrix, SPECIES } from './cast';
+import { FlowerField } from './flowers';
+import { addLights } from './world';
+
+const S = 176;
+const MOODS = 4;
+/** Extra pictures in the last row: flowers with 1, 3, 5, 9 petals, a crown, an open 20. */
+export const EXTRA = { flower1: 0, flower3: 1, flower5: 2, flower9: 3, crown: 4, flower20: 5 } as const;
+export type ExtraName = keyof typeof EXTRA;
+
+export class Portraits {
+  readonly canvas: HTMLCanvasElement;
+
+  constructor(renderer: THREE.WebGLRenderer, repaints: Repaints) {
+    const W = S * SPECIES.length, H = S * (MOODS + 1);
+    const pixels = shoot(renderer, W, H);
+    this.canvas = repaints.paintedCanvas('portraits', W, H, (c) => c.putImageData(new ImageData(pixels, W, H), 0, 0), [S / 2, Math.round(S * 0.62)], () => undefined);
+  }
+  /** Draw a creature with its middle at (x, y); `size` is the height of the whole picture. */
+  head(c: CanvasRenderingContext2D, v: number, mood: number, x: number, y: number, size: number, rot = 0, sx = 1, sy = 1): void {
+    this.draw(c, v, mood, x, y, size, rot, sx, sy);
+  }
+  extra(c: CanvasRenderingContext2D, name: ExtraName, x: number, y: number, size: number, rot = 0): void {
+    this.draw(c, EXTRA[name], MOODS, x, y, size, rot, 1, 1);
+  }
+  private draw(c: CanvasRenderingContext2D, col: number, row: number, x: number, y: number, size: number, rot: number, sx: number, sy: number): void {
+    c.save();
+    c.translate(x, y);
+    if (rot) c.rotate(rot);
+    c.scale(sx, sy);
+    c.drawImage(this.canvas, col * S, row * S, S, S, -size / 2, -size / 2, size, size);
+    c.restore();
+  }
+}
+
+function shoot(renderer: THREE.WebGLRenderer, W: number, H: number): Uint8ClampedArray<ArrayBuffer> {
+  const scene = new THREE.Scene();
+  addLights(scene);
+  const field = new CreatureField(scene, 8), crowns = new Crowns(scene), flowers = new FlowerField(scene);
+  const cam = new THREE.PerspectiveCamera(20, W / H, 1, 200);
+  const cols = SPECIES.length, rows = MOODS + 1, cell = 1.62;
+  const e = 0.72, dist = (rows * cell) / 2 / Math.tan(THREE.MathUtils.degToRad(10));
+  cam.position.set(0, Math.sin(e) * dist, Math.cos(e) * dist);
+  cam.lookAt(0, 0, 0);
+  const up = new THREE.Vector3(0, Math.cos(e), -Math.sin(e)), at = new THREE.Vector3(), m = new THREE.Matrix4();
+  field.begin();
+  crowns.begin();
+  flowers.begin();
+  const place = (col: number, row: number, drop: number): THREE.Vector3 => at.copy(up).multiplyScalar(((rows - 1) / 2 - row) * cell - drop).setX((col - (cols - 1) / 2) * cell);
+  for (let row = 0; row < MOODS; row++) {
+    for (let v = 0; v < cols; v++) {
+      place(v, row, 0.42);
+      poseMatrix(m, at.x, at.y, at.z, { size: 0.98 });
+      field.add(v, row, m);
+    }
+  }
+  for (const [i, petals] of [[EXTRA.flower1, 1], [EXTRA.flower3, 3], [EXTRA.flower5, 5], [EXTRA.flower9, 9], [EXTRA.flower20, 20]] as const) {
+    place(i, MOODS, 0.55);
+    flowers.add({ x: at.x, y: at.y, z: at.z, petals, open: petals >= 5, joy: 0, ghost: 0, size: 1.25 }, 0);
+  }
+  place(EXTRA.crown, MOODS, 0.25);
+  crowns.add(at.x, at.y, at.z, 1.5 * DIE.w, 0.1);
+  field.end();
+  crowns.end();
+  flowers.end();
+
+  const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
+  const oldTarget = renderer.getRenderTarget(), oldAlpha = renderer.getClearAlpha(), oldColor = renderer.getClearColor(new THREE.Color());
+  encode.value = 1;
+  renderer.setRenderTarget(rt);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(scene, cam);
+  const raw = new Uint8Array(W * H * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, W, H, raw);
+  encode.value = 0;
+  renderer.setRenderTarget(oldTarget);
+  renderer.setClearColor(oldColor, oldAlpha);
+  rt.dispose();
+  scene.traverse((o) => {
+    if (o instanceof THREE.InstancedMesh) {
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+      o.dispose();
+    }
+  });
+  // bottom row first and premultiplied, to top row first and straight
+  const out = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = ((H - 1 - y) * W + x) * 4, o = (y * W + x) * 4, a = raw[i + 3]!;
+      const k = a ? 255 / a : 0;
+      out[o] = raw[i]! * k;
+      out[o + 1] = raw[i + 1]! * k;
+      out[o + 2] = raw[i + 2]! * k;
+      out[o + 3] = a;
+    }
+  }
+  return out;
+}
