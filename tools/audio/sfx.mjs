@@ -77,16 +77,16 @@ export const effects = {
   /** Out of the hand. */
   whoosh: { level: -7, voices: 2, priority: 3, minGapMs: 80, render: () => mix(0.34, [[rush(0.33, 700, 2600, 1, 5)], [tone(0.28, (t) => 300 + 900 * t, (t) => 0.22 * Math.sin(Math.PI * Math.min(1, t / 0.28)))]], 0.05) },
   /** A die lands on the lawn: "don". */
-  land: { level: -2, voices: 3, priority: 5, minGapMs: 60, duck: { db: -2, holdS: 0.03, releaseS: 0.12 }, render: () => mix(0.5, [[hit('cajonlow', 0, 2, 0.5)], [hit('log', 1, 0, 0.4), 0.004, 0.6], [tone(0.2, (t) => 60 + 90 * Math.exp(-t / 0.04), decay(0.07)), 0, 0.7]], 0.12) },
+  land: { level: -2, voices: 3, priority: 5, minGapMs: 60, duck: { db: -2, holdS: 0.03, releaseS: 0.12 }, render: () => mix(0.5, [[hit('cajonlow', 0, 2, 0.5)], [hit('log', 1, 0, 0.4), 0.004, 0.6], [tone(0.2, (t) => 60 + 90 * Math.exp(-t / 0.04), decay(0.07)), 0, 0.5], [hit('cajonhigh', 0, -3, 0.3), 0, 0.6], [hit('wood', 0, -5, 0.2), 0, 0.5]], 0.12) },
   /** A neighbour rolls to its next number. `step` = the number. */
-  flip: { level: -9, voices: 6, priority: 2, minGapMs: 18, render: () => mix(0.2, [[hit('log', 0, 9, 0.16), 0, 0.8], [note('marimba', 72, 0.18), 0.012, 0.6]], 0.08) },
+  flip: { level: -6, voices: 6, priority: 2, minGapMs: 18, render: () => mix(0.2, [[hit('log', 0, 9, 0.16), 0, 0.8], [note('marimba', 72, 0.18), 0.012, 0.6]], 0.08) },
   /** A family pops: a round bubble on the beat of a marimba and a glockenspiel. Climbs with the chain. */
   pop: {
-    level: 0, voices: 5, priority: 7, minGapMs: 50, duck: { db: -2.5, holdS: 0.05, releaseS: 0.18 },
+    level: 1.5, voices: 5, priority: 7, minGapMs: 50, duck: { db: -4, holdS: 0.05, releaseS: 0.18 },
     render: () => mix(0.8, [[bubble(420, 0.14, 1.2), 0, 0.9], [bubble(620, 0.12, 1.1), 0.045, 0.6], [bubble(800, 0.1, 1), 0.085, 0.45], [note('marimba', 72, 0.8), 0, 0.9], [note('marimba', 79, 0.6), 0.03, 0.4], [note('glock', 84, 0.8), 0.004, 0.3]], 0.3),
   },
   /** A big pop or a king's step under it. */
-  boom: { level: 0, voices: 2, priority: 6, minGapMs: 90, duck: { db: -4, holdS: 0.08, releaseS: 0.25 }, render: () => mix(0.9, [[hit('kick', 0, -3, 0.8)], [hit('cajonlow', 1, -3, 0.6), 0.005, 0.8], [tone(0.6, (t) => 45 + 80 * Math.exp(-t / 0.06), decay(0.16)), 0, 0.8], [hit('crash', 0, 5, 0.7), 0.01, 0.12]], 0.3) },
+  boom: { level: 0, voices: 2, priority: 6, minGapMs: 90, duck: { db: -4, holdS: 0.08, releaseS: 0.25 }, render: () => mix(0.7, [[hit('kick', 0, -1, 0.5), 0, 0.35], [tone(0.35, (t) => 70 + 110 * Math.exp(-t / 0.05), decay(0.09)), 0, 0.3], [hit('cajonhigh', 0, -4, 0.5), 0, 1.6], [hit('log', 0, -2, 0.6), 0.004, 1.3], [hit('log', 1, 3, 0.5), 0.008, 0.8], [hit('snare', 0, -3, 0.4), 0, 0.8], [hit('crash', 0, 5, 0.7), 0.01, 0.22]], 0.25) },
   /** A petal reaches its flower. `step` = petals. */
   petal: { level: -6, voices: 5, priority: 4, minGapMs: 40, render: () => mix(0.6, [[note('glock', 84, 0.6), 0, 0.7], [note('kalimba', 72, 0.5), 0.002, 0.5]], 0.3) },
   /** A flower opens. */
@@ -125,7 +125,7 @@ export const effects = {
   /** The King steps up: three proud notes. */
   king: { level: 1, voices: 1, priority: 9, minGapMs: 800, duck: { db: -8, holdS: 0.8, releaseS: 0.6 }, render: () => mix(2, [[0, [60, 67, 72]], [0.2, [60, 67, 72]], [0.4, [65, 72, 77, 81]]].flatMap(([at, c]) => [...c.map((m) => [note('ocarina', Math.min(m + 12, 88), at < 0.4 ? 0.17 : 1.1), at, 0.35]), ...c.map((m) => [note('marimba', m, 1), at, 0.6]), [hit('kick', 0, -2, 0.6), at, 0.8], [hit('snare', 0, 0, 0.3), at, 0.3]]), 0.6) },
   /** The King comes down. */
-  slam: { level: 3, voices: 1, priority: 10, minGapMs: 400, duck: { db: -10, holdS: 0.35, releaseS: 0.6 }, render: () => mix(1.9, [[hit('kick', 0, -5, 1), 0, 1.2], [hit('cajonlow', 0, -5, 0.8), 0.005, 1], [tone(1.1, (t) => 38 + 90 * Math.exp(-t / 0.08), decay(0.3)), 0, 1], [hit('crash', 0, -2, 1.8), 0, 0.45], [hit('clap', 0, -3, 0.4), 0, 0.5], [rush(0.5, 3000, 300, 0.6, 51), 0.02]], 0.7) },
+  slam: { level: 3, voices: 1, priority: 10, minGapMs: 400, duck: { db: -10, holdS: 0.35, releaseS: 0.6 }, render: () => mix(1.9, [[hit('kick', 0, -5, 1), 0, 1.2], [hit('cajonlow', 0, -5, 0.8), 0.005, 1], [tone(1.1, (t) => 38 + 90 * Math.exp(-t / 0.08), decay(0.3)), 0, 1], [hit('crash', 0, -2, 1.8), 0, 0.45], [hit('clap', 0, -3, 0.4), 0, 0.9], [rush(0.5, 3000, 300, 0.6, 51), 0.02], [hit('cajonhigh', 0, -5, 0.6), 0, 1], [hit('log', 0, -5, 0.8), 0.004, 0.9], [hit('snare', 0, -5, 0.5), 0.01, 0.5], ...chord('marimba', [60, 67, 72], 1, 0.6, 0.004)], 0.7) },
   /** Everybody bursts at the very end. */
   finale: {
     level: 2, voices: 1, priority: 10, minGapMs: 1000, duck: { db: -9, holdS: 1.6, releaseS: 1 },

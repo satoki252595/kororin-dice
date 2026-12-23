@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { master } from './engine.mjs';
 import { decode, encode, hashOf, loudness, momentary, dbToGain, ROOT, SR } from './lib.mjs';
-import { chainScale, effects, tracks } from './index.mjs';
+import { chainScale, effects, lufsOf, tracks } from './index.mjs';
 
 const OUT = path.join(ROOT, 'public/audio');
 const MANIFEST = path.join(ROOT, 'src/audio/manifest.json');
@@ -50,7 +50,7 @@ if (what !== 'sfx') {
       const file = `${id}-${['calm', 'fever'][i]}.m4a`;
       let ceilingDb = -2;
       for (;;) {
-        const m = master(layer, { lufs: TARGET, ceilingDb });
+        const m = master(layer, { lufs: lufsOf(id, i), ceilingDb });
         const ext = m.ch.map((x) => {
           const y = new Float32Array(n + 2 * PAD);
           y.set(x.subarray(n - PAD));

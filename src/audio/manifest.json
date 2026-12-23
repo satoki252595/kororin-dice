@@ -1,5 +1,27 @@
 {
   "tracks": {
+    "garden": {
+      "bpm": 128,
+      "bars": 48,
+      "beatsPerBar": 4,
+      "loopStart": 1,
+      "loopEnd": 91,
+      "layerCorrelation": 0.395,
+      "layers": [
+        {
+          "file": "garden-calm.m4a",
+          "v": "21adfb9030",
+          "lufs": -16.9,
+          "truePeak": -2
+        },
+        {
+          "file": "garden-fever.m4a",
+          "v": "e2b268457c",
+          "lufs": -14.8,
+          "truePeak": -1.6
+        }
+      ]
+    },
     "menu": {
       "bpm": 100,
       "bars": 16,
@@ -10,31 +32,9 @@
       "layers": [
         {
           "file": "menu-calm.m4a",
-          "v": "d1e5d9e568",
+          "v": "bbb139f0e6",
           "lufs": -16,
-          "truePeak": -1.9
-        }
-      ]
-    },
-    "garden": {
-      "bpm": 128,
-      "bars": 48,
-      "beatsPerBar": 4,
-      "loopStart": 1,
-      "loopEnd": 91,
-      "layerCorrelation": 0.411,
-      "layers": [
-        {
-          "file": "garden-calm.m4a",
-          "v": "860752e895",
-          "lufs": -16.1,
-          "truePeak": -1.5
-        },
-        {
-          "file": "garden-fever.m4a",
-          "v": "dfc3a03ac7",
-          "lufs": -16.1,
-          "truePeak": -1.7
+          "truePeak": -2.1
         }
       ]
     }
@@ -98,8 +98,8 @@
     },
     "land": {
       "file": "land.m4a",
-      "v": "72c2443b69",
-      "lufs": -18.1,
+      "v": "a6f90573cb",
+      "lufs": -18,
       "voices": 3,
       "priority": 5,
       "minGapMs": 60,
@@ -111,28 +111,28 @@
     },
     "flip": {
       "file": "flip.m4a",
-      "v": "1f2194c258",
-      "lufs": -25,
+      "v": "d212c85c89",
+      "lufs": -22,
       "voices": 6,
       "priority": 2,
       "minGapMs": 18
     },
     "pop": {
       "file": "pop.m4a",
-      "v": "8a36985b31",
-      "lufs": -16,
+      "v": "6ed526dab7",
+      "lufs": -14.6,
       "voices": 5,
       "priority": 7,
       "minGapMs": 50,
       "duck": {
-        "db": -2.5,
+        "db": -4,
         "holdS": 0.05,
         "releaseS": 0.18
       }
     },
     "boom": {
       "file": "boom.m4a",
-      "v": "70b2742da8",
+      "v": "b69eefc77f",
       "lufs": -16.1,
       "voices": 2,
       "priority": 6,
@@ -153,7 +153,7 @@
     },
     "open": {
       "file": "open.m4a",
-      "v": "fdbe9ea107",
+      "v": "dac2212776",
       "lufs": -16,
       "voices": 2,
       "priority": 7,
@@ -190,8 +190,8 @@
     },
     "bloom": {
       "file": "bloom.m4a",
-      "v": "555e86a5b1",
-      "lufs": -16.1,
+      "v": "b5f1f63b18",
+      "lufs": -16,
       "voices": 1,
       "priority": 8,
       "minGapMs": 300,
@@ -224,8 +224,8 @@
     },
     "clear": {
       "file": "clear.m4a",
-      "v": "8a427703a0",
-      "lufs": -15,
+      "v": "aafc688d39",
+      "lufs": -15.1,
       "voices": 1,
       "priority": 10,
       "minGapMs": 800,
@@ -253,8 +253,8 @@
     },
     "gift": {
       "file": "gift.m4a",
-      "v": "b45b67ac98",
-      "lufs": -16.1,
+      "v": "c5be86cea3",
+      "lufs": -16,
       "voices": 1,
       "priority": 8,
       "minGapMs": 200,
@@ -274,8 +274,8 @@
     },
     "king": {
       "file": "king.m4a",
-      "v": "ff14e5dfb5",
-      "lufs": -15.1,
+      "v": "bee2377ee7",
+      "lufs": -15,
       "voices": 1,
       "priority": 9,
       "minGapMs": 800,
@@ -287,8 +287,8 @@
     },
     "slam": {
       "file": "slam.m4a",
-      "v": "162b75eb8a",
-      "lufs": -13.3,
+      "v": "2fa6f8629f",
+      "lufs": -13.1,
       "voices": 1,
       "priority": 10,
       "minGapMs": 400,
@@ -300,8 +300,8 @@
     },
     "finale": {
       "file": "finale.m4a",
-      "v": "62ac9c7125",
-      "lufs": -14.1,
+      "v": "ef05c4ad7a",
+      "lufs": -14.2,
       "voices": 1,
       "priority": 10,
       "minGapMs": 1000,
@@ -313,7 +313,7 @@
     },
     "result": {
       "file": "result.m4a",
-      "v": "9695f28fe5",
+      "v": "5f2c4e66e7",
       "lufs": -17,
       "voices": 1,
       "priority": 8,
@@ -326,7 +326,7 @@
     },
     "fail": {
       "file": "fail.m4a",
-      "v": "90d9a11f7e",
+      "v": "30a43ca123",
       "lufs": -19,
       "voices": 1,
       "priority": 10,

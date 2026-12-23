@@ -2,9 +2,9 @@
   "comment": "Which recordings of VCSL (CC0 1.0) this game uses. Run: node tools/audio/import-samples.mjs. 'match' is a regular expression on the path; 'seconds' is how much is kept.",
   "instruments": {
     "marimba": { "match": "Struck Idiophones/Marimba/.*_(loud|med)_01\\.wav$", "seconds": 1.8, "pitched": true, "low": 29, "high": 97 },
-    "uke": { "match": "Folk Harp/EWHarp_Normal_[A-G]#?[2345]_v3_RR1\\.wav$", "seconds": 1.8, "pitched": true, "low": 36, "high": 90 },
+    "uke": { "match": "Folk Harp/EWHarp_Normal_[A-G]#?[2345]_v3_RR1\\.wav$", "seconds": 1.8, "pitched": true, "low": 36, "high": 96 },
     "glock": { "match": "Struck Idiophones/Glockenspiel/glock_medium_.*\\.wav$", "seconds": 1.8, "pitched": "bar", "low": 76, "high": 109 },
-    "ocarina": { "match": "Ocarina, Small/Sustain/.*\\.wav$", "seconds": 2.6, "pitched": true, "low": 69, "high": 84 },
+    "ocarina": { "match": "Ocarina, Small/Sustain/.*\\.wav$", "seconds": 2.6, "pitched": true, "low": 81, "high": 96 },
     "kalimba": { "match": "Kalimba, Kenya/.*\\.wav$", "seconds": 1.8, "pitched": "bar", "low": 47, "high": 72 },
     "cajonlow": { "match": "Cajon/Cajon_hit1_(f|fff)_rr\\d\\.wav$", "seconds": 0.8 },
     "cajonhigh": { "match": "Cajon/Cajon_hit3_f_rr\\d\\.wav$", "seconds": 0.6 },

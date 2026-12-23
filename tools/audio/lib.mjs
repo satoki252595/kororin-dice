@@ -127,8 +127,9 @@ export function rng(seed) {
 export function detectPitch(x, hints, from = 0.12, len = 0.35) {
   const a = Math.floor(from * SR);
   const w = Math.min(Math.floor(len * SR), x.length - a - 2000);
-  let best = { hz: 0, r: -1 };
+  const all = [];
   for (const hz of hints) {
+    let best = { hz: 0, r: -1 };
     const lo = Math.floor(SR / (hz * 1.12));
     const hi = Math.ceil(SR / (hz / 1.12));
     const rs = [];
@@ -148,8 +149,11 @@ export function detectPitch(x, hints, from = 0.12, len = 0.35) {
       const d = (rs[k - 1] - rs[k + 1]) / (2 * (rs[k - 1] - 2 * rs[k] + rs[k + 1]) || 1);
       if (rs[k] > best.r) best = { hz: SR / (lo - 1 + k + d), r: rs[k] };
     }
+    all.push(best);
   }
-  return best;
+  // two or four periods look as alike as one: of the good ones take the shortest
+  const top = Math.max(-1, ...all.map((b) => b.r));
+  return all.filter((b) => b.r >= 0.95 * top).reduce((a, b) => (b.hz > a.hz ? b : a), { hz: 0, r: -1 });
 }
 
 export function fft(re, im) {

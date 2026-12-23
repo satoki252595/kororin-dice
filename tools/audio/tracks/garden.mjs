@@ -71,6 +71,10 @@ export function render() {
   }
   for (const [bar, t] of ANSWERS) for (const n of line(t, bar)) s.pluck('answer', 'glock', n.midi, n.pos, { len: 6, vel: 0.8, pan: 0.42 });
 
+  // ---- break (bars 25-32): the title motif fills the half bar the tune leaves empty
+  const HOOK = { 24: 'a5:2 c6:2 e6:4', 25: 'g5:2 b5:2 e6:4', 26: 'a5:2 c6:2 f6:4', 27: 'g5:2 c6:2 e6:4', 28: 'a5:2 d6:2 f6:4', 29: 'g5:2 b5:2 e6:4' };
+  for (const [bar, t] of Object.entries(HOOK)) for (const n of line(t, Number(bar))) s.pluck('call', 'marimba', n.midi, n.pos, { len: n.len + 2, vel: 0.95, pan: -0.1 });
+
   // ---- ukulele: off-beat chops in A, open strums in B, a rolling 3-3-2 in D
   const strum = (bus, st, up, vel, len) => {
     const v = voicing(chordAt(st), 60, 4);
@@ -99,12 +103,18 @@ export function render() {
     const b = bar * 16, p = sectionOf(bar);
     const half = chordAt(b) === chordAt(b + 8) ? fifth(b) : root(b + 8);
     s.bass('basscalm', root(b), b, p === 2 ? 7 : 3, { vel: 0.9 });
+    s.bass('upcalm', root(b) + 12, b, p === 2 ? 7 : 3, { vel: 0.9, drive: 3 });
+    s.bass('upcalm', half + 12, b + 8, p === 2 ? 6 : 3, { vel: 0.8, drive: 3 });
     s.bass('basscalm', half, b + 8, p === 2 ? 6 : 3, { vel: 0.8 });
     if (p !== 2) s.bass('basscalm', root(b + 8), b + 14, 1.5, { vel: 0.55 });
     const run = p === 3 ? [[0, 0, 2, 1], [3, 0, 1, 0.8], [6, 0, 1.5, 0.9]] : p === 4
       ? [[0, 0, 2.6, 1], [3, 0, 2.6, 0.9], [6, 12, 1.6, 0.8], [8, 0, 2.6, 1], [11, 0, 2.6, 0.9], [14, 7, 1.6, 0.85]]
       : [[0, 0, 2.6, 1], [3, 12, 0.9, 0.7], [4, 0, 1.6, 0.8], [6, 12, 1.4, 0.75], [8, 0, 2.6, 1], [11, 12, 0.9, 0.7], [12, 0, 1.6, 0.8], [14, 7, 1.4, 0.8]];
-    for (const [k, up, l, v] of run) s.bass('bassfever', up === 7 ? fifth(b + k) : root(b + k) + up, b + k, l, { vel: v, drive: 2 });
+    for (const [k, up, l, v] of run) {
+      const note = up === 7 ? fifth(b + k) : root(b + k) + up;
+      s.bass('bassfever', note, b + k, l, { vel: v, drive: 2 });
+      s.bass('upfever', note + 12, b + k, l, { vel: v, drive: 3 });
+    }
   }
   for (let st = 0; st < s.steps; st += 8) s.pad('pad', voicing(chordAt(st), 55, 4), st, 8, { cutoff: 1500, attack: 0.08, release: 0.2 });
 
@@ -117,6 +127,8 @@ export function render() {
   s.drums('wood', 'wood', part((p, i) => (p === 3 ? '6.6..6..........' : p === 0 && i < 4 ? none : i % 4 === 3 ? '..6...6...6.6.7.' : '......6.......6.')), { pan: 0.5, tune: 2 });
   s.drums('log', 'log', part((p, i) => (p === 3 ? '7..7..8.........' : i % 4 === 3 ? '......7.7.7.8.8.' : '......6.......7.')), { pan: -0.5, tune: 4, spread: 0.2 });
   s.drums('kick', 'kick', part((p, i) => (p === 3 ? (i > 5 ? '9...9...9.9.9999' : '9..9..9.........') : p === 4 ? '9...9...9...9...' : i === 7 ? '9.....7.9...9.9.' : i % 2 ? '9.....7.9.7.....' : '9.....7.9.......')), { ms: 2 });
+  s.drums('knock', 'cajonhigh', part((p, i) => (p === 3 ? (i > 5 ? '9...9...9.9.9999' : '9..9..9.........') : p === 4 ? '9...9...9...9...' : i % 2 ? '9.....7.9.7.....' : '9.....7.9.......')), { ms: 2, tune: -3 });
+  s.drums('fizz', 'shaker', part((p) => (p === 3 ? '................' : '9575957595759575')), { pan: -0.2, ms: 2 });
   s.drums('snare', 'snare', part((p, i) => (p === 3 ? (i > 5 ? '....7.7.7.7.8899' : '....9...........') : i === 7 ? '....9.......8899' : i % 2 ? '....9..3.3..9...' : '....9.......9..3')), { ms: 3, pan: 0.08 });
   s.drums('clap', 'clap', part((p, i) => (p === 3 ? (i < 6 ? '........8..8..8.' : none) : p === 4 ? '....8..8....8...' : p === 0 ? '............7...' : '....8.......8...')), { spread: 0.7, ms: 9 });
   s.drums('hat', 'hat', part((p) => (p === 3 ? none : p === 4 ? '..7...7...7...7.' : '7.5.6.5.7.5.6.5.')), { pan: 0.3, ms: 3 });
@@ -133,6 +145,11 @@ export function render() {
   eq(s.bus('ocarina'), [['highpass', 400], ['peak', 2500, 0.8, 2]]);
   eq(s.bus('song'), [['highpass', 380], ['peak', 2200, 0.8, 1.5]]);
   eq(s.bus('kalimba'), [['highpass', 160], ['highshelf', 5000, 0.7, 4]]);
+  eq(s.bus('upcalm'), [['highpass', 160], ['peak', 600, 0.8, 3]]);
+  eq(s.bus('upfever'), [['highpass', 160], ['peak', 700, 0.8, 4]]);
+  eq(s.bus('knock'), [['highpass', 220]]);
+  eq(s.bus('fizz'), [['highpass', 2500]]);
+  eq(s.bus('call'), [['highpass', 180], ['peak', 3500, 0.8, 3]]);
   eq(s.bus('kick'), [['highpass', 38], ['peak', 75, 0.9, 3], ['peak', 300, 0.9, -4], ['peak', 3500, 0.7, 3]]);
   eq(s.bus('cajon'), [['highpass', 60], ['peak', 350, 0.8, -2], ['highshelf', 5000, 0.7, 3]]);
   eq(s.bus('snare'), [['highpass', 140], ['highshelf', 6000, 0.7, 3]]);
@@ -153,6 +170,8 @@ export function render() {
     kalimba: { lu: -8, verb: 0.25, auto: [-6, 0, 1, -40, 0, 1] },
     pad: { lu: -14, verb: 0.2, auto: [-40, -5, 2, -8, 0, 1] },
     basscalm: { lu: -7, verb: 0.02, auto: [0, 0, 0, -3, 1, 0] },
+    upcalm: { lu: -13, verb: 0.02, auto: [0, 0, 0, -3, 1, 0] },
+    call: { lu: -2, verb: 0.25, auto: [-40, -40, -40, 0, -40, -40] },
     cajon: { lu: -8, verb: 0.15, auto: [-1, 0, -5, 3, 1, 1] },
     shaker: { lu: -15, verb: 0.12, auto: [-2, 0, -2, -40, 1, 1] },
     wood: { lu: -14, verb: 0.3, auto: [0, 0, -4, 3, 0, 0] },
@@ -169,6 +188,10 @@ export function render() {
     ostinato: { lu: -10, verb: 0.12, auto: [0, 0, 1, -40, 1, 1] },
     pad: { lu: -13, verb: 0.18, auto: [-4, 0, 1, -4, 1, 1] },
     bassfever: { lu: -5, verb: 0.02 },
+    upfever: { lu: -9, verb: 0.02 },
+    call: { lu: -2, verb: 0.2, auto: [-40, -40, -40, 0, -40, -40] },
+    knock: { lu: -9, verb: 0.06 },
+    fizz: { lu: -13, verb: 0.05 },
     kick: { lu: -4, verb: 0.05 },
     snare: { lu: -7, verb: 0.16, auto: [0, 0, -3, 1, 0, 0] },
     clap: { lu: -10, verb: 0.22, auto: [0, 0, -2, 4, 2, 0] },
