@@ -122,7 +122,7 @@ export class ShellAudio {
     // the calm layer and the effects first: they are what the first seconds need
     for (const [id, t] of Object.entries(this.manifest.tracks)) add(`${id}:0`, t.layers[0]);
     for (const [name, s] of Object.entries(this.manifest.sfx)) add(`sfx:${name}`, s);
-    for (const [id, t] of Object.entries(this.manifest.tracks)) add(`${id}:1`, t.layers[1]);
+    for (const [id, t] of Object.entries(this.manifest.tracks)) if (t.layers[1]) add(`${id}:1`, t.layers[1]);
     const onTap = (): void => {
       if (this.wantRunning && this.state !== 'running') this.unlock();
     };

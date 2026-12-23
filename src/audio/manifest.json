@@ -1,23 +1,39 @@
 {
   "tracks": {
-    "island": {
-      "bpm": 112,
-      "bars": 32,
+    "menu": {
+      "bpm": 100,
+      "bars": 16,
       "beatsPerBar": 4,
       "loopStart": 1,
-      "loopEnd": 69.57142857142857,
-      "layerCorrelation": 0.406,
+      "loopEnd": 39.4,
+      "layerCorrelation": 1,
       "layers": [
         {
-          "file": "island-calm.m4a",
-          "v": "74c105add7",
+          "file": "menu-calm.m4a",
+          "v": "d1e5d9e568",
+          "lufs": -16,
+          "truePeak": -1.9
+        }
+      ]
+    },
+    "garden": {
+      "bpm": 128,
+      "bars": 48,
+      "beatsPerBar": 4,
+      "loopStart": 1,
+      "loopEnd": 91,
+      "layerCorrelation": 0.411,
+      "layers": [
+        {
+          "file": "garden-calm.m4a",
+          "v": "860752e895",
           "lufs": -16.1,
-          "truePeak": -1.6
+          "truePeak": -1.5
         },
         {
-          "file": "island-fever.m4a",
-          "v": "53293de353",
-          "lufs": -16,
+          "file": "garden-fever.m4a",
+          "v": "dfc3a03ac7",
+          "lufs": -16.1,
           "truePeak": -1.7
         }
       ]
@@ -32,25 +48,57 @@
       "priority": 2,
       "minGapMs": 40
     },
-    "throw": {
-      "file": "throw.m4a",
-      "v": "d6fa98054d",
+    "start": {
+      "file": "start.m4a",
+      "v": "aa17677376",
+      "lufs": -17.1,
+      "voices": 1,
+      "priority": 8,
+      "minGapMs": 300
+    },
+    "pick": {
+      "file": "pick.m4a",
+      "v": "5b3d439f6a",
+      "lufs": -22.1,
+      "voices": 3,
+      "priority": 3,
+      "minGapMs": 40
+    },
+    "aim": {
+      "file": "aim.m4a",
+      "v": "7b0033d57f",
+      "lufs": -32,
+      "voices": 3,
+      "priority": 1,
+      "minGapMs": 35
+    },
+    "aimhit": {
+      "file": "aimhit.m4a",
+      "v": "ff6e7a1c80",
+      "lufs": -27,
+      "voices": 3,
+      "priority": 2,
+      "minGapMs": 45
+    },
+    "cancel": {
+      "file": "cancel.m4a",
+      "v": "4c50fe98d0",
+      "lufs": -25,
+      "voices": 1,
+      "priority": 2,
+      "minGapMs": 80
+    },
+    "whoosh": {
+      "file": "whoosh.m4a",
+      "v": "8a532682b4",
       "lufs": -23.1,
       "voices": 2,
       "priority": 3,
       "minGapMs": 80
     },
-    "roll": {
-      "file": "roll.m4a",
-      "v": "1bfa5bebcf",
-      "lufs": -19,
-      "voices": 5,
-      "priority": 4,
-      "minGapMs": 40
-    },
     "land": {
       "file": "land.m4a",
-      "v": "42c7793934",
+      "v": "72c2443b69",
       "lufs": -18.1,
       "voices": 3,
       "priority": 5,
@@ -61,13 +109,147 @@
         "releaseS": 0.12
       }
     },
-    "chime": {
-      "file": "chime.m4a",
-      "v": "fe8c93e5ab",
-      "lufs": -18,
+    "flip": {
+      "file": "flip.m4a",
+      "v": "1f2194c258",
+      "lufs": -25,
       "voices": 6,
+      "priority": 2,
+      "minGapMs": 18
+    },
+    "pop": {
+      "file": "pop.m4a",
+      "v": "8a36985b31",
+      "lufs": -16,
+      "voices": 5,
+      "priority": 7,
+      "minGapMs": 50,
+      "duck": {
+        "db": -2.5,
+        "holdS": 0.05,
+        "releaseS": 0.18
+      }
+    },
+    "boom": {
+      "file": "boom.m4a",
+      "v": "70b2742da8",
+      "lufs": -16.1,
+      "voices": 2,
       "priority": 6,
-      "minGapMs": 35
+      "minGapMs": 90,
+      "duck": {
+        "db": -4,
+        "holdS": 0.08,
+        "releaseS": 0.25
+      }
+    },
+    "petal": {
+      "file": "petal.m4a",
+      "v": "2f5d2e3710",
+      "lufs": -22,
+      "voices": 5,
+      "priority": 4,
+      "minGapMs": 40
+    },
+    "open": {
+      "file": "open.m4a",
+      "v": "fdbe9ea107",
+      "lufs": -16,
+      "voices": 2,
+      "priority": 7,
+      "minGapMs": 120,
+      "duck": {
+        "db": -3,
+        "holdS": 0.1,
+        "releaseS": 0.3
+      }
+    },
+    "miss": {
+      "file": "miss.m4a",
+      "v": "179b3f4932",
+      "lufs": -23,
+      "voices": 1,
+      "priority": 4,
+      "minGapMs": 150
+    },
+    "refill": {
+      "file": "refill.m4a",
+      "v": "ac56cf9f0a",
+      "lufs": -26,
+      "voices": 1,
+      "priority": 2,
+      "minGapMs": 120
+    },
+    "work": {
+      "file": "work.m4a",
+      "v": "f3ab07834e",
+      "lufs": -21.3,
+      "voices": 3,
+      "priority": 5,
+      "minGapMs": 55
+    },
+    "bloom": {
+      "file": "bloom.m4a",
+      "v": "555e86a5b1",
+      "lufs": -16.1,
+      "voices": 1,
+      "priority": 8,
+      "minGapMs": 300,
+      "duck": {
+        "db": -5,
+        "holdS": 0.4,
+        "releaseS": 0.6
+      }
+    },
+    "step": {
+      "file": "step.m4a",
+      "v": "82df30256c",
+      "lufs": -18,
+      "voices": 5,
+      "priority": 6,
+      "minGapMs": 28
+    },
+    "goal": {
+      "file": "goal.m4a",
+      "v": "2432dc7b0f",
+      "lufs": -15.1,
+      "voices": 1,
+      "priority": 9,
+      "minGapMs": 400,
+      "duck": {
+        "db": -4,
+        "holdS": 0.15,
+        "releaseS": 0.4
+      }
+    },
+    "clear": {
+      "file": "clear.m4a",
+      "v": "8a427703a0",
+      "lufs": -15,
+      "voices": 1,
+      "priority": 10,
+      "minGapMs": 800,
+      "duck": {
+        "db": -9,
+        "holdS": 0.9,
+        "releaseS": 0.7
+      }
+    },
+    "firework": {
+      "file": "firework.m4a",
+      "v": "7cc80000f7",
+      "lufs": -17,
+      "voices": 4,
+      "priority": 7,
+      "minGapMs": 60
+    },
+    "offer": {
+      "file": "offer.m4a",
+      "v": "38c9d7790a",
+      "lufs": -20,
+      "voices": 1,
+      "priority": 6,
+      "minGapMs": 300
     },
     "gift": {
       "file": "gift.m4a",
@@ -82,42 +264,76 @@
         "releaseS": 0.4
       }
     },
-    "fever": {
-      "file": "fever.m4a",
-      "v": "62aa8507d6",
-      "lufs": -14,
+    "travel": {
+      "file": "travel.m4a",
+      "v": "a796e28a3a",
+      "lufs": -20.1,
+      "voices": 1,
+      "priority": 5,
+      "minGapMs": 300
+    },
+    "king": {
+      "file": "king.m4a",
+      "v": "ff14e5dfb5",
+      "lufs": -15.1,
+      "voices": 1,
+      "priority": 9,
+      "minGapMs": 800,
+      "duck": {
+        "db": -8,
+        "holdS": 0.8,
+        "releaseS": 0.6
+      }
+    },
+    "slam": {
+      "file": "slam.m4a",
+      "v": "162b75eb8a",
+      "lufs": -13.3,
       "voices": 1,
       "priority": 10,
-      "minGapMs": 500,
+      "minGapMs": 400,
+      "duck": {
+        "db": -10,
+        "holdS": 0.35,
+        "releaseS": 0.6
+      }
+    },
+    "finale": {
+      "file": "finale.m4a",
+      "v": "62ac9c7125",
+      "lufs": -14.1,
+      "voices": 1,
+      "priority": 10,
+      "minGapMs": 1000,
       "duck": {
         "db": -9,
-        "holdS": 0.45,
-        "releaseS": 0.5
-      }
-    },
-    "win": {
-      "file": "win.m4a",
-      "v": "ff3a12fa9a",
-      "lufs": -15,
-      "voices": 1,
-      "priority": 10,
-      "minGapMs": 1000,
-      "duck": {
-        "db": -12,
         "holdS": 1.6,
-        "releaseS": 0.8
+        "releaseS": 1
       }
     },
-    "lose": {
-      "file": "lose.m4a",
-      "v": "17dfe4c23a",
-      "lufs": -18,
+    "result": {
+      "file": "result.m4a",
+      "v": "9695f28fe5",
+      "lufs": -17,
+      "voices": 1,
+      "priority": 8,
+      "minGapMs": 500,
+      "duck": {
+        "db": -5,
+        "holdS": 0.5,
+        "releaseS": 0.6
+      }
+    },
+    "fail": {
+      "file": "fail.m4a",
+      "v": "90d9a11f7e",
+      "lufs": -19,
       "voices": 1,
       "priority": 10,
-      "minGapMs": 1000,
+      "minGapMs": 800,
       "duck": {
-        "db": -12,
-        "holdS": 1,
+        "db": -9,
+        "holdS": 0.7,
         "releaseS": 0.8
       }
     }
