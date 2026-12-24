@@ -20,6 +20,9 @@ export interface StartGateOptions {
   onStart: () => void;
   title?: string;
   label?: string;
+  /** Drawn instead of the plain title text (a logo), and anything between title and label. */
+  titleNode?: HTMLElement;
+  content?: HTMLElement;
   /** Link at the bottom, e.g. the credits page. */
   link?: { text: string; href: string };
 }
@@ -35,6 +38,8 @@ export function showStartGate(opts: StartGateOptions): { el: HTMLElement; dispos
   const ov = tapOverlay(opts.parent, {
     label: opts.label ?? START_LABEL,
     ...(opts.title !== undefined ? { title: opts.title } : {}),
+    ...(opts.titleNode ? { titleNode: opts.titleNode } : {}),
+    ...(opts.content ? { content: opts.content } : {}),
     ...(opts.link ? { link: opts.link } : {}),
     className: 'gs-start-gate',
     onTouchEnd: () => opts.audio.unlock(),

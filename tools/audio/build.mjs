@@ -2,6 +2,7 @@
 // and src/audio/manifest.json.
 //   node tools/audio/build.mjs              everything
 //   node tools/audio/build.mjs music|sfx    one half
+//   ... music --track=garden              one track; the others stay as they are
 //   ... --stems                             also .scratch/audio/<track>-<bus>.wav, to judge a mix
 //
 // A music file holds [last second of the loop] + loop + [first second of the loop]. The player
@@ -11,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { master } from './engine.mjs';
 import { decode, encode, hashOf, loudness, momentary, dbToGain, ROOT, SR } from './lib.mjs';
-import { chainScale, effects, tracks } from './index.mjs';
+import { chainScale, effects, lufsOf, tracks } from './index.mjs';
 
 const OUT = path.join(ROOT, 'public/audio');
 const MANIFEST = path.join(ROOT, 'src/audio/manifest.json');
@@ -19,6 +20,7 @@ const TARGET = -16;
 const PAD = SR; // 1 s
 const args = process.argv.slice(2);
 const what = args.find((a) => !a.startsWith('--'));
+const onlyTrack = args.find((a) => a.startsWith('--track='))?.slice(8);
 const round = (x, d = 1) => Number(x.toFixed(d));
 fs.mkdirSync(OUT, { recursive: true });
 fs.mkdirSync(path.dirname(MANIFEST), { recursive: true });
@@ -35,8 +37,9 @@ const softClip = (v) => {
 const windowOf = (ch, n) => ch.map((x) => x.subarray(PAD, PAD + n));
 
 if (what !== 'sfx') {
-  manifest.tracks = {};
+  manifest.tracks = Object.fromEntries(Object.entries(onlyTrack ? manifest.tracks : {}).filter(([id]) => tracks[id]));
   for (const [id, track] of Object.entries(tracks)) {
+    if (onlyTrack && id !== onlyTrack) continue;
     const { song, layers } = track.render();
     const n = song.length;
     if (args.includes('--stems')) {
@@ -47,7 +50,7 @@ if (what !== 'sfx') {
       const file = `${id}-${['calm', 'fever'][i]}.m4a`;
       let ceilingDb = -2;
       for (;;) {
-        const m = master(layer, { lufs: TARGET, ceilingDb });
+        const m = master(layer, { lufs: lufsOf(id, i), ceilingDb });
         const ext = m.ch.map((x) => {
           const y = new Float32Array(n + 2 * PAD);
           y.set(x.subarray(n - PAD));
@@ -70,7 +73,7 @@ if (what !== 'sfx') {
     let ab = 0;
     let aa = 0;
     let bb = 0;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n && done[1]; i++) {
       const a = done[0].pcm[0][i] + done[0].pcm[1][i];
       const b = done[1].pcm[0][i] + done[1].pcm[1][i];
       ab += a * b;
@@ -81,7 +84,7 @@ if (what !== 'sfx') {
       ...track.info,
       loopStart: PAD / SR,
       loopEnd: (PAD + n) / SR,
-      layerCorrelation: round(Math.max(0, ab / Math.sqrt(aa * bb)), 3),
+      layerCorrelation: done[1] ? round(Math.max(0, ab / Math.sqrt(aa * bb)), 3) : 1,
       layers: done.map(({ pcm: _pcm, ...f }) => f),
     };
   }

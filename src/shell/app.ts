@@ -41,6 +41,8 @@ export interface App<S extends object> {
   readonly started: boolean;
   /** Pause with the resume overlay (the pause button does this). */
   pause(): void;
+  /** Close the resume overlay from a button on it. */
+  resume(): void;
 }
 
 export interface Game {
@@ -62,6 +64,8 @@ export interface Game {
   onStart?(): void;
   /** The game was paused: let go of whatever the finger holds. */
   onPause?(): void;
+  /** The resume overlay went away: what lay under it is there again. */
+  onResume?(): void;
   /** WebGL came back empty: build programs, buffers and textures again. */
   restoreGl?(): void;
   /** May a waiting update reload the page now? The title always may; add e.g. the result screen. */
@@ -78,6 +82,10 @@ export interface BootOptions<S extends object> {
   /** '2d', or 'none' when the game takes its own WebGL context. Default 'none'. */
   context?: '2d' | 'none';
   create: (app: App<S>) => Game;
+  /** The look of the title: button text, logo, and anything between them. */
+  title?: (app: App<S>) => { label?: string; titleNode?: HTMLElement; content?: HTMLElement };
+  /** What the pause screen shows above its button. */
+  pauseContent?: (app: App<S>) => HTMLElement | undefined;
 }
 
 export interface Booted<S extends object> {
@@ -147,6 +155,10 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
       return started;
     },
     pause: () => lifecycle?.pause('user'),
+    resume: () => {
+      audio.resume();
+      lifecycle?.resumeNow();
+    },
   };
   const g = (game = opts.create(app));
   g.resize(viewport.rect());
@@ -188,6 +200,7 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
     parent: viewport.root,
     audio,
     title: GAME.title,
+    ...opts.title?.(app),
     link: { text: 'クレジット', href: './credits.html' },
     onStart: () => {
       started = true;
@@ -196,6 +209,7 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
       lifecycle = installLifecycle({
         parent: viewport.root,
         audio,
+        content: () => opts.pauseContent?.(app),
         onPause: (reason) => {
           loop.pause('lifecycle');
           pauseBtn.show(false);
@@ -210,6 +224,7 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
           quality.gap();
           loop.resume('lifecycle');
           pauseBtn.show(true);
+          g.onResume?.();
         },
       });
       audio.music.play(opts.track);

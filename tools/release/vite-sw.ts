@@ -50,6 +50,7 @@ export function gameBuild(): Plugin {
         .replaceAll('%TITLE%', escapeHtml(game.title))
         .replaceAll('%SHORT_NAME%', escapeHtml(game.shortName))
         .replaceAll('%DESCRIPTION%', escapeHtml(game.description))
+        .replaceAll('%URL%', game.site + game.publicBase)
         .replaceAll('%THEME%', game.themeColor)
         .replaceAll('%BACKDROP%', game.backdrop)
         .replaceAll('%BUILD%', TOKEN + (process.env.GAME_BUILD_TAG ?? ''));
@@ -60,7 +61,7 @@ export function gameBuild(): Plugin {
         fileName: 'manifest.webmanifest',
         source: JSON.stringify(
           {
-            id: './',
+            id: game.publicBase,
             name: game.title,
             short_name: game.shortName,
             description: game.description,

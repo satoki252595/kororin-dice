@@ -93,7 +93,7 @@ describe('music', () => {
     const m = manifest as unknown as AudioManifest;
     expect(Object.keys(m.tracks).length).toBeGreaterThan(0);
     for (const t of Object.values(m.tracks)) {
-      expect(t.layers).toHaveLength(2);
+      expect(t.layers.length === 1 || t.layers.length === 2).toBe(true);
       expect(t.loopEnd - t.loopStart).toBeCloseTo((t.bars * t.beatsPerBar * 60) / t.bpm, 4);
     }
   });

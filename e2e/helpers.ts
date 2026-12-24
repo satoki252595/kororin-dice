@@ -1,7 +1,17 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, test as plain } from '@playwright/test';
 import type {} from '../src/shell/debug'; // window.__dbg typing
+import { SILENCE } from '../tools/silence.mjs';
 
-export const START = 'タップで スタート';
+/** Every page of a test is silent: a headless WebKit plays through the speakers. */
+export const test = plain.extend({
+  context: async ({ context }, use) => {
+    await context.addInitScript(SILENCE);
+    await use(context);
+  },
+});
+const silent = async (page: Page): Promise<void> => expect(await page.evaluate(() => (window as unknown as { __silent?: boolean }).__silent), 'no sound').toBe(true);
+
+export const START = 'タップで はじめる';
 
 /** Collects console errors, page errors and requests to other hosts from now on. */
 export function watchProblems(page: Page): () => string[] {
@@ -20,13 +30,21 @@ export function watchProblems(page: Page): () => string[] {
 export async function open(page: Page, query = ''): Promise<void> {
   await page.goto(`./?dbg=1${query}`);
   await page.waitForFunction(() => window.__dbg);
+  await silent(page);
 }
 
 export async function startGame(page: Page): Promise<void> {
-  await page.locator('.gs-start-gate').tap({ position: { x: 60, y: 120 } });
+  await silent(page);
+  // who has finished a run gets the home instead of a title that is one big button
+  const own = page.locator('.k-home [data-play=resume], .k-home [data-play=new]');
+  if (await own.count()) await own.tap();
+  else await page.locator('.gs-start-gate').tap({ position: { x: 60, y: 120 } });
   await expect(page.locator('.gs-start-gate')).toHaveCount(0);
   await expect.poll(async () => (await shell(page)).paused).toBe(false);
 }
+
+/** A screen that has just come up ignores presses for a moment, so that a double tap does not go on into it. */
+export const calm = (page: Page): Promise<void> => page.waitForTimeout(450);
 
 export const shell = (page: Page) => page.evaluate(() => window.__dbg!.shell());
 

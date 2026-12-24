@@ -129,13 +129,13 @@
    {
     "file": "uke/EWHarp_Normal_E2_v3_RR1.flac",
     "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_E2_v3_RR1.wav",
-    "midi": 40.068,
+    "midi": 52.068,
     "sure": 0.978
    },
    {
     "file": "uke/EWHarp_Normal_Fs2_v3_RR1.flac",
     "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_F#2_v3_RR1.wav",
-    "midi": 42.037,
+    "midi": 54.037,
     "sure": 0.986
    },
    {
@@ -153,7 +153,7 @@
    {
     "file": "uke/EWHarp_Normal_E3_v3_RR1.flac",
     "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_E3_v3_RR1.wav",
-    "midi": 52.033,
+    "midi": 64.033,
     "sure": 1
    },
    {
@@ -189,7 +189,7 @@
    {
     "file": "uke/EWHarp_Normal_Fs4_v3_RR1.flac",
     "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_F#4_v3_RR1.wav",
-    "midi": 66.042,
+    "midi": 78.042,
     "sure": 0.999
    },
    {
@@ -213,7 +213,7 @@
    {
     "file": "uke/EWHarp_Normal_D5_v3_RR1.flac",
     "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_D5_v3_RR1.wav",
-    "midi": 74.003,
+    "midi": 86.003,
     "sure": 0.995
    },
    {
@@ -231,13 +231,13 @@
    {
     "file": "uke/EWHarp_Normal_E5_v3_RR1.flac",
     "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_E5_v3_RR1.wav",
-    "midi": 75.995,
+    "midi": 87.995,
     "sure": 0.997
    },
    {
     "file": "uke/EWHarp_Normal_Gs5_v3_RR1.flac",
     "from": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_G#5_v3_RR1.wav",
-    "midi": 79.976,
+    "midi": 91.976,
     "sure": 0.997
    },
    {
@@ -307,55 +307,55 @@
    {
     "file": "ocarina/ocarina_As5_sustain0.flac",
     "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_A#5_sustain0.wav",
-    "midi": 69.895,
+    "midi": 93.895,
     "sure": 0.995
    },
    {
     "file": "ocarina/ocarina_As4_sustain0.flac",
     "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_A#4_sustain0.wav",
-    "midi": 69.903,
+    "midi": 81.903,
     "sure": 0.999
    },
    {
     "file": "ocarina/ocarina_B5_sustain0.flac",
     "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_B5_sustain0.wav",
-    "midi": 71.073,
+    "midi": 95.073,
     "sure": 0.999
    },
    {
     "file": "ocarina/ocarina_D5_sustain0.flac",
     "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_D5_sustain0.wav",
-    "midi": 73.964,
+    "midi": 85.964,
     "sure": 0.999
    },
    {
     "file": "ocarina/ocarina_E5_sustain0.flac",
     "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_E5_sustain0.wav",
-    "midi": 76.176,
+    "midi": 88.176,
     "sure": 0.999
    },
    {
     "file": "ocarina/ocarina_F5_sustain0.flac",
     "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_F5_sustain0.wav",
-    "midi": 77.005,
+    "midi": 89.005,
     "sure": 0.999
    },
    {
     "file": "ocarina/ocarina_G5_sustain0.flac",
     "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_G5_sustain0.wav",
-    "midi": 78.976,
+    "midi": 90.976,
     "sure": 0.997
    },
    {
     "file": "ocarina/ocarina_Gs5_sustain0.flac",
     "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_G#5_sustain0.wav",
-    "midi": 80.154,
+    "midi": 92.154,
     "sure": 0.996
    },
    {
     "file": "ocarina/ocarina_A5_sustain0.flac",
     "from": "Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain/ocarina_A5_sustain0.wav",
-    "midi": 81.155,
+    "midi": 93.155,
     "sure": 0.996
    },
    {

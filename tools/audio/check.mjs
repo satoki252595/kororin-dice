@@ -1,10 +1,12 @@
 // Holds the audio files in the repository against what they promise; exit 1 on any miss.
 //   npm run audio:check
-// Music: -16 LUFS +/- 1 in the loop window, true peak below -1 dBTP, a seam nobody can hear, both
-// layers exactly equally long. Effects: loudness as set in sfx.mjs, true peak below -1 dBTP.
+// Music: the loudness of index.mjs (lufsOf) +/- 1 in the loop window, true peak below -1 dBTP, a seam
+// nobody can hear, both layers exactly equally long, and fever at least 1 LU above calm on a model of
+// a phone speaker (mono, 24 dB per octave high-pass at 250 Hz). Effects: loudness as set in sfx.mjs, true peak below -1 dBTP.
 import fs from 'node:fs';
 import path from 'node:path';
-import { chainScale, effects, tracks } from './index.mjs';
+import { biquad } from './engine.mjs';
+import { chainScale, effects, lufsOf, tracks } from './index.mjs';
 import { decode, hashOf, loudness, momentary, ROOT, SR } from './lib.mjs';
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/audio/manifest.json'), 'utf8'));
@@ -16,8 +18,14 @@ const row = (name, text, misses) => {
 };
 const hashMiss = (e) => (fs.existsSync(path.join(DIR, e.file)) && hashOf(path.join(DIR, e.file)) === e.v ? [] : ['the file is not the one in the manifest: run npm run audio']);
 
+/** What is left of it on a phone speaker, LUFS. */
+const onPhone = ([l, r]) => {
+  const a = biquad('highpass', 250, 0.5412), b = biquad('highpass', 250, 1.3066);
+  return loudness([l.map((x, i) => b(a((x + r[i]) / 2)))]).I;
+};
+
 for (const id of Object.keys(tracks)) {
-  const t = manifest.tracks[id];
+  const t = manifest.tracks[id], phone = [];
   if (!t) {
     row(id, '', ['not rendered']);
     continue;
@@ -25,12 +33,14 @@ for (const id of Object.keys(tracks)) {
   const a = Math.round(t.loopStart * SR);
   const n = Math.round(t.loopEnd * SR) - a;
   const exact = (t.bars * t.beatsPerBar * 60 * SR) / t.bpm;
-  for (const f of t.layers) {
+  for (const [k, f] of t.layers.entries()) {
     const miss = hashMiss(f);
     const pcm = decode(path.join(DIR, f.file));
     const loop = pcm.map((x) => x.subarray(a, a + n));
     const l = loudness(loop);
-    if (Math.abs(l.I + 16) > 1) miss.push('loudness');
+    if (Math.abs(l.I - lufsOf(id, k)) > 1) miss.push(`loudness, wanted ${lufsOf(id, k)}`);
+    phone.push(onPhone(loop));
+    if (k === 1 && phone[1] - phone[0] < 1) miss.push('no lift over calm on a phone speaker');
     if (l.TP >= -1) miss.push('true peak');
     if (Math.abs(n - exact) > 0.5) miss.push(`loop is ${n} samples, ${t.bars} bars are ${exact}`);
     // What follows the loop end in the file is the loop start again. If the two agree sample for
@@ -53,7 +63,7 @@ for (const id of Object.keys(tracks)) {
     const step = Math.abs(loop[0][0] - loop[0][n - 1]);
     if (same < 0.98) miss.push('the file does not continue with the loop start');
     if (step > around * 1.05) miss.push('click at the seam');
-    row(f.file, `${l.I.toFixed(1)} LUFS  true peak ${l.TP.toFixed(1)} dBTP  LRA ${l.LRA.toFixed(1)}  ${(n / SR).toFixed(3)} s  seam likeness ${same.toFixed(4)}, step ${step.toFixed(4)} (around it ${around.toFixed(4)})`, miss);
+    row(f.file, `${l.I.toFixed(1)} LUFS (phone ${phone[k].toFixed(1)})  true peak ${l.TP.toFixed(1)} dBTP  LRA ${l.LRA.toFixed(1)}  ${(n / SR).toFixed(3)} s  seam likeness ${same.toFixed(4)}, step ${step.toFixed(4)} (around it ${around.toFixed(4)})`, miss);
   }
 }
 for (const [name, e] of Object.entries(effects)) {

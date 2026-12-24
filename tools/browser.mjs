@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { chromium, webkit } from '@playwright/test';
+import { hush } from './silence.mjs';
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
 export const GAME = JSON.parse(fs.readFileSync(path.join(ROOT, 'game.config.json'), 'utf8'));
@@ -39,8 +40,9 @@ export async function serve(dir = path.join(ROOT, 'dist')) {
   throw new Error('the server did not start');
 }
 
-export const launch = (name = 'chromium') =>
-  name === 'webkit' ? webkit.launch() : chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+/** A browser whose pages make no sound. */
+export const launch = async (name = 'chromium') =>
+  hush(await (name === 'webkit' ? webkit.launch() : chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] })));
 
 export function openPhone(browser, size, more = {}) {
   return browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.dpr, isMobile: true, hasTouch: true, ...more });
@@ -48,7 +50,11 @@ export function openPhone(browser, size, more = {}) {
 
 /** Tap the title away and wait until the game runs. */
 export async function startGame(page) {
-  await page.locator('.gs-start-gate').tap({ position: { x: 60, y: 120 } });
+  if (!(await page.evaluate(() => window.__silent))) throw new Error('this page would make a sound');
+  // who has finished a run gets the home instead of a title that is one big button
+  const own = page.locator('.k-home [data-play=resume], .k-home [data-play=new]');
+  if (await own.count()) await own.tap();
+  else await page.locator('.gs-start-gate').tap({ position: { x: 60, y: 120 } });
   await page.waitForFunction(() => !document.querySelector('.gs-start-gate') && !window.__dbg?.shell().paused);
 }
 

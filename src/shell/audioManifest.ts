@@ -20,8 +20,8 @@ export interface TrackInfo {
   loopEnd: number;
   /** How alike the two layers are (0..1); keeps the loudness steady in the crossfade. */
   layerCorrelation: number;
-  /** [calm, fever]: same bars, same tempo, always playing in step. */
-  layers: [LayerInfo, LayerInfo];
+  /** [calm, fever]: same bars, same tempo, always playing in step. Fever may be missing. */
+  layers: [LayerInfo, LayerInfo?];
 }
 
 export interface Duck {

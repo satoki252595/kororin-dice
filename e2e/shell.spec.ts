@@ -1,11 +1,11 @@
 /**
  * Smoke test of the shell on the production build (WebKit and Chromium; 375x549, 402x714,
  * 440x796): the things earlier games got wrong on phones. It knows nothing about the game, so it
- * stays valid when the demo is replaced; e2e/demo.spec.ts is the part that goes with the game.
+ * stays the same in every game; e2e/game.spec.ts is the part that goes with this one.
  */
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import game from '../game.config.json' with { type: 'json' };
-import { canvasRect, open, setHidden, shell, START, startGame, watchProblems } from './helpers';
+import { calm, canvasRect, open, setHidden, shell, START, startGame, test, watchProblems } from './helpers';
 
 const RESUME = 'タップで さいかい';
 const audio = (page: Parameters<typeof shell>[0]) => page.evaluate(() => window.__dbg!.audio() as { state: string });
@@ -159,7 +159,7 @@ test('hiding the page pauses; only a tap resumes', async ({ page }) => {
   await page.waitForTimeout(200);
   expect((await shell(page)).paused).toBe(true);
   await expect(page.getByText(RESUME)).toBeVisible();
-  await page.locator('.gs-resume').tap({ position: { x: 60, y: 200 } });
+  await page.getByText(RESUME).tap();
   await expect(page.locator('.gs-resume')).toHaveCount(0);
   await expect.poll(async () => (await audio(page)).state).toBe('running');
   await expect.poll(async () => (await shell(page)).tick).toBeGreaterThan(t0 + 5);
@@ -171,6 +171,7 @@ test('the pause and sound buttons work, and muting is remembered', async ({ page
   await open(page);
   await startGame(page);
   await page.getByRole('button', { name: 'とめる' }).tap();
+  await calm(page);
   await expect(page.getByText(RESUME)).toBeVisible();
   await page.getByRole('button', { name: 'おとを けす' }).tap(); // reachable above the overlay
   expect((await shell(page)).paused).toBe(true);
@@ -201,9 +202,10 @@ test('drags that start in the 16 px side bands are left to the browser', async (
 test('painted canvases that WebKit emptied paint themselves again', async ({ page }) => {
   await open(page);
   await startGame(page);
-  const n = await page.evaluate(() => window.__dbg!.blank());
+  // in one go: a look that is due may repair them at any moment
+  const { n, lost } = await page.evaluate(() => ({ n: window.__dbg!.blank(), lost: (window.__dbg!.shell() as { lostCanvases: string[] }).lostCanvases.length }));
   expect(n).toBeGreaterThan(0);
-  expect((await shell(page)).lostCanvases).toHaveLength(n);
+  expect(lost).toBe(n);
   await expect.poll(async () => (await shell(page)).lostCanvases, { timeout: 12_000 }).toEqual([]);
   expect((await shell(page)).heals).toBe(n);
 });

@@ -9,6 +9,8 @@
  * - A new worker waits. The page lets it take over on a safe screen ({type:'take-over'}), so an
  *   update can never replace files under a game in play.
  * - Every page is served from the cache of ONE build, never a mixture.
+ * - Should the shell be gone (the games of this origin share one storage), the next visit online
+ *   brings it back.
  * - Audio is not part of the install. It fills in after the activation, and file by file when it
  *   is used. Its URLs carry a content hash (?v=...), so unchanged files survive an update and
  *   changed ones can never be mistaken for old ones.
@@ -32,12 +34,7 @@ self.addEventListener('install', (event) => {
       try {
         const cache = await caches.open(SHELL_CACHE);
         await Promise.all(
-          PRECACHE.map(async (p) => {
-            const res = await fetch(new Request(abs(p), { cache: 'reload' }));
-            if (!res.ok || res.redirected) throw new Error(`${p}: HTTP ${res.status}`);
-            if (abs(p) === INDEX && !(await res.clone().text()).includes(BUILD_ID)) throw new Error('index.html is of another build');
-            await cache.put(abs(p), res);
-          }),
+          PRECACHE.map(async (p) => cache.put(abs(p), await fresh(p))),
         );
       } catch (e) {
         await caches.delete(SHELL_CACHE);
@@ -65,8 +62,37 @@ self.addEventListener('message', (event) => {
   if (type === 'take-over') event.waitUntil(self.skipWaiting());
   // A page is open: go on filling (the message keeps the worker alive). A waiting worker does not
   // start before it is in charge.
-  if (type === 'hello' && self.registration.active && self.registration.active.state === 'activated') event.waitUntil(fillAudio());
+  if (type === 'hello' && self.registration.active && self.registration.active.state === 'activated') event.waitUntil(Promise.all([fillShell(), fillAudio()]));
 });
+
+/** A file of the shell, straight from the host; throws when it is missing or of another build. */
+async function fresh(p) {
+  const res = await fetch(new Request(abs(p), { cache: 'reload' }));
+  if (!res.ok || res.redirected) throw new Error(`${p}: HTTP ${res.status}`);
+  if (abs(p) === INDEX && !(await res.clone().text()).includes(BUILD_ID)) throw new Error('index.html is of another build');
+  return res;
+}
+
+let mending = null;
+/**
+ * Another game on this origin, or the browser, may have thrown the shell away: bring back what is
+ * missing. All of it or nothing, and what is still there stays. When the host already has another
+ * build this fails, the pages come from the network, and the update brings the next shell.
+ */
+function fillShell() {
+  mending ??= (async () => {
+    const cache = await caches.open(SHELL_CACHE), gone = [];
+    for (const p of PRECACHE) if (!(await cache.match(abs(p)))) gone.push(p);
+    if (!gone.length) return;
+    const files = await Promise.all(gone.map(fresh));
+    await Promise.all(gone.map((p, i) => cache.put(abs(p), files[i])));
+  })()
+    .catch(() => undefined)
+    .finally(() => {
+      mending = null;
+    });
+  return mending;
+}
 
 let filling = null;
 function fillAudio() {
