@@ -1,8 +1,8 @@
-# Release to GitHub Pages. DISABLED until the owner decides to publish:
+# Release to GitHub Pages:
 # - it never runs by itself (manual start only, no push trigger);
 # - even started by hand it does nothing while the repository variable PAGES_ENABLED is not "yes";
-# - Pages itself is not enabled on this repository.
-name: deploy (disabled)
+# - started on the tag of an older release it rolls back to that release.
+name: deploy
 on:
   workflow_dispatch:
 permissions:

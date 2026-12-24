@@ -28,4 +28,4 @@ Rules that keep it working
 - `src/sim/` has no DOM, no clock, no `Math.random`; imports there end in `.ts` (Node runs them).
 - Every localStorage key and cache name goes through `ownKey()`.
 - A new save format: raise `version` in `createSave` and add a migration; never change an old one.
-- Publishing is the owner's decision: the Pages workflow is off, do not switch it on.
+- Publishing is the owner's decision: start the Pages workflow only for a release that was approved.
