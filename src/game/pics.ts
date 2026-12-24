@@ -3,7 +3,7 @@ import { ITEMS } from '../art/accessories';
 import { type Raw, upright } from './shot';
 import type { View } from './view';
 
-const LAND = 220, HEAD = 128, ITEM = 104;
+const LAND = 220, HEAD = 128, ITEM = 104, PART = 4;
 const CAST = [0, 1, 2, 3, 4, 5].map((v) => ({ v }));
 
 /** Stands in an image until its picture has come. */
@@ -75,8 +75,14 @@ export class Pics {
         const lands = await this.slowly(await view.landsLater(LAND), LAND);
         if (!this.lands.length) this.lands = lands;
       } else if (what === 'items') {
-        const all = await this.slowly(await view.headsLater(dressed(v), 7, ITEM), ITEM);
+        // a few at a time: all 28 at once would be one long frame
+        const all: string[] = [], list = dressed(v);
         this.sheets.set(v, all);
+        while (all.length < list.length) {
+          all.push(...(await this.slowly(await view.headsLater(list.slice(all.length, all.length + PART), PART, ITEM), ITEM)));
+          this.arrived();
+          await new Promise((r) => setTimeout(r, 0));
+        }
       } else {
         const worn = await this.slowly(await view.headsLater(CAST, 6, HEAD), HEAD);
         // dressed anew in the meantime: these are old pictures
@@ -94,6 +100,9 @@ export class Pics {
       }
     }
     this.busy.delete(name);
+    this.arrived();
+  }
+  private arrived(): void {
     const list = [...this.waiting];
     this.waiting.clear();
     for (const img of list) if (img.isConnected) this.put(img);
@@ -127,7 +136,8 @@ export class Pics {
   /** One animal with one accessory, for the result: only the one it shows. */
   item(v: number, id: string): string {
     const s = this.sheets.get(v);
-    if (s) return s[ITEMS.findIndex((i) => i.id === id)] ?? '';
+    const ready = s?.[ITEMS.findIndex((i) => i.id === id)];
+    if (ready) return ready;
     const key = `${v}${id}`;
     let one = this.ones.get(key);
     if (!one) this.ones.set(key, (one = this.view.heads([{ v, id }], 1, ITEM).toDataURL()));
