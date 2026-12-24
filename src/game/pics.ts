@@ -8,6 +8,8 @@ const CAST = [0, 1, 2, 3, 4, 5].map((v) => ({ v }));
 
 /** Stands in an image until its picture has come. */
 const NONE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+/** Canvases that are only read: kept in memory, not on the GPU. */
+const SOFT: CanvasRenderingContext2DSettings = { willReadFrequently: true };
 /** All 28 accessories on one animal, seven in a row. */
 const dressed = (v: number): { v: number; id: string }[] => ITEMS.map((i) => ({ v, id: i.id }));
 export type Sheet = 'faces' | 'lands' | 'items';
@@ -32,7 +34,7 @@ export class Pics {
     return out;
   }
   private *cuts(sheet: HTMLCanvasElement, size: number): Generator<string> {
-    const cv = document.createElement('canvas'), c = cv.getContext('2d')!;
+    const cv = document.createElement('canvas'), c = cv.getContext('2d', SOFT)!;
     cv.width = cv.height = size;
     for (let y = 0; y < sheet.height; y += size) {
       for (let x = 0; x < sheet.width; x += size) {
@@ -42,18 +44,18 @@ export class Pics {
       }
     }
   }
-  /** From the pixels of the GPU, a few milliseconds of work in each turn of the page. */
+  /** From the pixels of the GPU, a few milliseconds of work in each turn of the page; quicker while empty cells are looked at. */
   private async slowly(raw: Raw, size: number): Promise<string[]> {
-    const rest = (): Promise<unknown> => new Promise((r) => setTimeout(r, 20)), cv = document.createElement('canvas'), out: string[] = [];
+    const rest = (): Promise<unknown> => new Promise((r) => setTimeout(r, this.waiting.size ? 0 : 20)), cv = document.createElement('canvas'), out: string[] = [];
     cv.width = raw.w;
     cv.height = raw.h;
     const data = new ImageData(upright(raw), raw.w, raw.h);
     await rest();
-    cv.getContext('2d')!.putImageData(data, 0, 0);
+    cv.getContext('2d', SOFT)!.putImageData(data, 0, 0);
     let t = performance.now();
     for (const one of this.cuts(cv, size)) {
       out.push(one);
-      if (performance.now() - t < 5) continue;
+      if (performance.now() - t < (this.waiting.size ? 10 : 5)) continue;
       await rest();
       t = performance.now();
     }
