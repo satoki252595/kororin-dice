@@ -404,12 +404,39 @@ for (const wait of [0, 3000]) {
 // ---------------------------------------------------------------- double taps
 
 interface At { x: number; y: number }
-/** Two taps; `ms` lies between their beginnings. */
-const twice = async (page: Page, at: At, ms: number): Promise<void> => {
+/**
+ * Two taps; `ms` lies between their beginnings. On a busy machine the second one can reach the page
+ * much later than it was sent, and then it is no double tap: false, and the caller tries again.
+ */
+const twice = async (page: Page, at: At, ms: number): Promise<boolean> => {
+  await page.evaluate(() => {
+    const w = window as unknown as { taps?: { click: number; press: number } };
+    if (!w.taps) {
+      const s = (w.taps = { click: 0, press: 0 });
+      // before the game hears of them: the page itself comes first
+      window.addEventListener('pointerdown', () => (s.press = performance.now()), true);
+      window.addEventListener('click', () => (s.click ||= performance.now()), true);
+    }
+    w.taps.click = w.taps.press = 0;
+  });
   const t = Date.now();
   await page.touchscreen.tap(at.x, at.y);
   await page.waitForTimeout(Math.max(0, ms - (Date.now() - t)));
   await page.touchscreen.tap(at.x, at.y);
+  const apart = await page.evaluate(() => {
+    const { click, press } = (window as unknown as { taps: { click: number; press: number } }).taps;
+    return press - click;
+  });
+  if (apart >= 340) test.info().annotations.push({ type: 'late tap', description: `${ms}: ${Math.round(apart)} ms` });
+  return apart < 340;
+};
+/** Until the two taps were as close as they should be; `again` brings the screen back. */
+const doubleTap = async (page: Page, at: () => Promise<At>, ms: number, again: () => Promise<unknown>): Promise<void> => {
+  for (let i = 0; i < 6; i++) {
+    if (await twice(page, await at(), ms)) return;
+    await again();
+  }
+  throw new Error('this machine is too busy for a double tap');
 };
 const middleOf = async (page: Page, q: string): Promise<At> => {
   const b = (await page.locator(q).first().boundingBox())!;
@@ -440,14 +467,17 @@ for (const [phase, target] of [['gift', '.k-card'], ['map', '.k-isle'], ['miss',
   test(`a double tap that closes the resume screen presses nothing under it: ${phase} ${target}`, async ({ page }) => {
     await open(page);
     await startGame(page);
-    await reach(page, phase);
-    await page.waitForTimeout(800);
-    const before = await state(page);
-    for (const ms of [130, 300]) {
+    let before!: State;
+    const again = async (): Promise<void> => {
+      await reach(page, phase);
+      await page.waitForTimeout(800);
+      before = await state(page);
+    };
+    // a place on the button that is no button of the pause screen
+    const under = async (): Promise<At> => {
       await setHidden(page, true);
       await setHidden(page, false);
       await calm(page);
-      // a place on the button that is no button of the pause screen
       const at = await page.evaluate((q) => {
         for (const e of document.querySelectorAll(q)) {
           const b = e.getBoundingClientRect();
@@ -459,13 +489,18 @@ for (const [phase, target] of [['gift', '.k-card'], ['map', '.k-isle'], ['miss',
         return null;
       }, target);
       expect(at, 'a place to tap').not.toBeNull();
-      await twice(page, at!, ms);
+      return (last = at!);
+    };
+    let last!: At;
+    await again();
+    for (const ms of [130, 300]) {
+      await doubleTap(page, under, ms, again);
       await expect(page.locator('.gs-resume')).toHaveCount(0);
       expect(await state(page)).toMatchObject({ phase, cmds: before.cmds, island: before.island });
       await expect(page.locator('.k-home')).toHaveCount(0);
       if (ms < 300) continue;
       await page.waitForTimeout(600);
-      await page.touchscreen.tap(at!.x, at!.y);
+      await page.touchscreen.tap(last.x, last.y);
       await expect.poll(async () => (await state(page)).phase).not.toBe(phase);
     }
   });
@@ -475,12 +510,19 @@ test('a double tap on ずかん opens the book, on もどる closes it; on ホ�
   await saved(page, played);
   await open(page);
   const book = page.locator('.k-book'), gate = page.locator('.gs-start-gate');
+  // by the page itself: such a click is never held back
+  const press = async (q: string): Promise<void> => {
+    await page.evaluate((s) => document.querySelector<HTMLElement>(s)?.click(), q);
+    await calm(page);
+  };
   const both = async (): Promise<void> => {
     for (const ms of [130, 300]) {
-      await twice(page, await middleOf(page, '.k-bookbtn'), ms);
+      await doubleTap(page, () => middleOf(page, '.k-bookbtn'), ms, () => press('.k-book .k-round'));
       await expect(book).toHaveCount(1);
       await calm(page);
-      await twice(page, await middleOf(page, '.k-book .k-round'), ms);
+      await doubleTap(page, () => middleOf(page, '.k-book .k-round'), ms, async () => {
+        if (!(await book.count())) await press('.k-bookbtn');
+      });
       await expect(book).toHaveCount(0);
       await expect(page.locator('.k-home')).toBeVisible();
       await calm(page);
@@ -497,15 +539,19 @@ test('a double tap on ずかん opens the book, on もどる closes it; on ホ�
   await calm(page);
   await startGame(page);
   for (const ms of [130, 300]) {
-    await reach(page, 'over');
-    await page.waitForTimeout(800);
-    await run(page, (d) => d.edit({ fresh: ['ribon'] }), 0);
-    await twice(page, await middleOf(page, '.k-homebtn'), ms);
+    const result = async (): Promise<void> => {
+      await press('.k-book .k-round');
+      await press('.k-home [data-play=new]');
+      await reach(page, 'over');
+      await page.waitForTimeout(800);
+      await run(page, (d) => d.edit({ fresh: ['ribon'] }), 0);
+    };
+    await result();
+    await doubleTap(page, () => middleOf(page, '.k-homebtn'), ms, result);
     await expect(page.locator('.k-home')).toBeVisible();
     await expect(book).toHaveCount(0);
     await calm(page);
     await expect(page.locator('.k-bookbtn .k-new')).toBeVisible();
-    if (ms < 300) await page.locator('[data-play=new]').tap();
   }
   await both();
   await page.locator('[data-play=new]').tap();
@@ -526,20 +572,23 @@ for (const how of ['day', 'new']) {
 test('a double tap on はじめから does not throw the run away; an answer after a look does', async ({ page }) => {
   await open(page);
   await startGame(page);
-  await run(page, (d) => { d.freeze(true); d.jump(3, { seed: 5 }); d.step(120); d.act(d.advise('lit:random')); d.step(200); d.freeze(false); }, 0);
-  const before = await state(page), again = page.locator('.k-pause .row button').last();
-  expect(before).toMatchObject({ island: 2 });
-  for (const ms of [130, 300]) {
+  let before!: State;
+  const again = page.locator('.k-pause .row button').last(), resume = page.getByText('タップで さいかい');
+  const pause = async (): Promise<void> => {
+    if (await resume.count()) await resume.tap();
+    await calm(page);
+    await run(page, (d) => { d.freeze(true); d.jump(3, { seed: 5 }); d.step(120); d.act(d.advise('lit:random')); d.step(200); d.freeze(false); }, 0);
+    before = await state(page);
+    expect(before).toMatchObject({ island: 2 });
     await page.getByRole('button', { name: 'とめる' }).tap();
     await calm(page);
     await expect(again).toContainText('はじめから');
-    await twice(page, await middleOf(page, '.k-pause .row button:last-child'), ms);
+  };
+  for (const ms of [130, 300]) {
+    await pause();
+    await doubleTap(page, () => middleOf(page, '.k-pause .row button:last-child'), ms, pause);
     await expect(again).toContainText('ほんとうに？');
     expect(await state(page)).toMatchObject({ island: 2, cmds: before.cmds });
-    if (ms < 300) {
-      await page.getByText('タップで さいかい').tap();
-      await calm(page);
-    }
   }
   await page.waitForTimeout(700);
   await again.tap();

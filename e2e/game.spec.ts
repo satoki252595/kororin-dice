@@ -74,13 +74,13 @@ test('dragging back to the tray cancels; a cell in the last row can be touched d
 });
 
 test('a whole run with real pointer input, from the title to the King and into the next run', async ({ page }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(320_000); // about 40 s; a WebKit that gets four frames a second needs far longer
   const problems = watchProblems(page);
   await open(page);
   await startGame(page);
   await run(page, (d) => d.speed(3), 0);
   let gifts = 0, throws = 0, king = false;
-  const end = Date.now() + 130_000;
+  const end = Date.now() + 290_000;
   for (let s = await state(page); s.phase !== 'over' && Date.now() < end; s = await state(page)) {
     if (s.phase === 'miss') {
       await page.waitForTimeout(ARMED);
