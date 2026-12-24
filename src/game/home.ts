@@ -80,7 +80,7 @@ export class Home {
     list.setAttribute('aria-label', 'リーダー');
     for (const id of ['', ...LEADER_IDS]) {
       const has = !id || open.includes(id), v = id ? LEADERS[id]!.sp : -1;
-      const b = button(`${has ? '' : 'lock'}${id === d.leader ? ' on' : ''}`, list, id ? `<img alt="${SPECIES[v]!.name}" src="${host.pics.face(v)}">` : 'なし', () => {
+      const b = button(`${has ? '' : 'lock'}${id === d.leader ? ' on' : ''}`, list, id ? `<img alt="${SPECIES[v]!.name}" data-pic="faces:${v}">` : 'なし', () => {
         if (has) {
           d.leader = id;
           this.say = null;
@@ -92,6 +92,7 @@ export class Home {
       b.setAttribute('aria-checked', String(id === d.leader));
       if (id) b.dataset.leader = id;
     }
+    host.pics.fill(list);
     el('div', 'say', own, this.say ?? (d.leader ? `<b>${leaderName(d.leader)}</b> ${LEADERS[d.leader]!.words}` : 'リーダーを えらべるよ'));
     if (d.stake) {
       if (d.raised) {

@@ -70,8 +70,8 @@ export const ROW_CELLS: number[][] = ROWS.map((_, r) => CELLS.map((c, i) => (c.r
 /** The stake ladder as config: rows 0..n-1 of STAKES on top of `cfg`. */
 export function stakeCfg(cfg: Config, n: number): Config {
   let out: Config = cfg;
-  for (const { set } of STAKES.slice(0, n)) {
-    const { goalMul, ...rest } = set;
+  for (const [i, { set }] of STAKES.slice(0, n).entries()) {
+    const { goalMul: step, ...rest } = set, goalMul = i ? step : (cfg.stakeStep ?? step);
     out = { ...out, ...rest };
     if (goalMul) out = { ...out, goals: out.goals.map((g) => Math.round((g * goalMul) / 100) * 100) };
   }
@@ -96,7 +96,7 @@ export const CFG: Config = {
 };
 /** Rules of older releases that a saved run can still be finished by. */
 export const OLD_RULES: Record<number, Config> = {
-  3: { ...CFG, last: 1, goals: [20000, 40000, 250000, 750000, 3600000] },
+  3: { ...CFG, last: 1, goals: [20000, 40000, 250000, 750000, 3600000], stakeStep: 1.1 },
 };
 /** Goal of island 1 in the very first run of a player: nobody loses their first island. */
 export const FIRST_GOAL = 10000;

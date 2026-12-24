@@ -3,9 +3,9 @@
  * 440x796): the things earlier games got wrong on phones. It knows nothing about the game, so it
  * stays the same in every game; e2e/game.spec.ts is the part that goes with this one.
  */
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import game from '../game.config.json' with { type: 'json' };
-import { canvasRect, open, setHidden, shell, START, startGame, watchProblems } from './helpers';
+import { calm, canvasRect, open, setHidden, shell, START, startGame, test, watchProblems } from './helpers';
 
 const RESUME = 'タップで さいかい';
 const audio = (page: Parameters<typeof shell>[0]) => page.evaluate(() => window.__dbg!.audio() as { state: string });
@@ -171,6 +171,7 @@ test('the pause and sound buttons work, and muting is remembered', async ({ page
   await open(page);
   await startGame(page);
   await page.getByRole('button', { name: 'とめる' }).tap();
+  await calm(page);
   await expect(page.getByText(RESUME)).toBeVisible();
   await page.getByRole('button', { name: 'おとを けす' }).tap(); // reachable above the overlay
   expect((await shell(page)).paused).toBe(true);

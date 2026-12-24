@@ -6,7 +6,7 @@
  * same seed and the same number of steps give the same picture.
  */
 import * as THREE from 'three';
-import { ITEMS, Wardrobe } from '../art/accessories';
+import { Wardrobe } from '../art/accessories';
 import { CALM, CreatureField, CrowdField, Crowns, DIE, GOLD, JOY, poseMatrix, SAD, SPECIES, WOW } from '../art/cast';
 import { FACE_Y, FlowerField } from '../art/flowers';
 import { Billboards, PARTY, Rings } from '../art/fx';
@@ -1161,10 +1161,6 @@ export class View {
       });
     };
     return { cam, fill, rows };
-  }
-  /** All 28 accessories on one animal, seven in a row. */
-  items(v: number, size: number): HTMLCanvasElement {
-    return this.heads(ITEMS.map((i) => ({ v, id: i.id })), 7, size);
   }
   /** The six islands as little islets, each with the piece of its twist. */
   lands(size: number): HTMLCanvasElement {

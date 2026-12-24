@@ -33,7 +33,7 @@ export default defineConfig({
         deviceScaleFactor: s.dpr,
         hasTouch: true,
         isMobile: true,
-        launchOptions: browserName === 'chromium' ? { args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : {},
+        launchOptions: browserName === 'chromium' ? { args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] } : {},
       },
     })),
   ),

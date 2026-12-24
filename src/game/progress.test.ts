@@ -154,6 +154,11 @@ describe('the save', () => {
     d.run = { ...plainPlan(5), rules: 2, cmds: [] };
     expect(repair(d)).toBe(true);
   });
+  it('a flag run of the older rules keeps the goals it was begun with', () => {
+    const goal = (stake: number, rules?: number): number => createRun(planOptions({ ...plainPlan(5), stake, ...(rules ? { rules } : {}) })).S.isl.goal;
+    expect([goal(1, 3), goal(4, 3)]).toEqual([22000, 25300]);
+    expect([goal(0), goal(1), goal(4)]).toEqual([31000, 33200, 38200]);
+  });
   it('survives every kind of damage', () => {
     const broken: Record<string, unknown> = {
       ...freshSave(), runs: 'x', pops: [1, 2], chain: [1, 2, 3, 4, 5, null], wear: ['silk', '', '', '', '', ''], lands: { hara: 'much', umi: 5 }, leader: 'nobody', flag: 7, stake: 99, seen: [3],

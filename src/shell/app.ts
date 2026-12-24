@@ -64,6 +64,8 @@ export interface Game {
   onStart?(): void;
   /** The game was paused: let go of whatever the finger holds. */
   onPause?(): void;
+  /** The resume overlay went away: what lay under it is there again. */
+  onResume?(): void;
   /** WebGL came back empty: build programs, buffers and textures again. */
   restoreGl?(): void;
   /** May a waiting update reload the page now? The title always may; add e.g. the result screen. */
@@ -222,6 +224,7 @@ export function bootGame<S extends object>(opts: BootOptions<S>): Booted<S> {
           quality.gap();
           loop.resume('lifecycle');
           pauseBtn.show(true);
+          g.onResume?.();
         },
       });
       audio.music.play(opts.track);

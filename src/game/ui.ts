@@ -32,6 +32,8 @@ export interface Totals {
 
 /** A screen that has just opened takes no press that began in its first moments, ms. */
 const ARM_MS = 600;
+/** The second press of a double tap (up to 0.3 s after the first) must not reach the next screen. */
+const QUIET_MS = 380;
 /** Frames in a row slower than this (ms) stop the moving pictures of the gift cards. */
 const SLOW_MS = 40, SLOW_FRAMES = 10;
 /** Moment of the little film that is shown as a still picture. */
@@ -108,6 +110,8 @@ export class Ui {
   private readonly hooks: UiHooks;
   /** When the last press began, wherever it was. */
   private downAt = -1e9;
+  /** Presses that begin before this moment do nothing on any button. */
+  private quietTill = -1e9;
   private cardsArmed: (e: MouseEvent) => boolean = () => true;
   private film = { turn: 0, at: 0, t: -1, slow: 0, still: false, draws: 0 };
   private films: { c: CanvasRenderingContext2D; id: string; w: number; h: number; dpr: number }[] = [];
@@ -165,7 +169,26 @@ export class Ui {
     el('h2', '', this.map, 'どっちの しまに いく？');
     this.isles = el('div', 'k-isles', this.map);
     this.flashEl = el('div', 'k-flash', this.root);
-    document.addEventListener('pointerdown', () => (this.downAt = performance.now()), true);
+    document.addEventListener('pointerdown', (e) => {
+      // when the finger came down, not when a busy page heard of it
+      const now = performance.now(), late = now - e.timeStamp;
+      this.downAt = late > 0 && late < 1000 ? e.timeStamp : now;
+    }, true);
+    // only the click is swallowed: a touch that ends still reaches the start gate, which wakes the sound with it
+    document.addEventListener('click', (e) => {
+      const at = this.pressed(e);
+      if (at === null || at >= this.quietTill) return;
+      e.stopPropagation();
+      e.preventDefault();
+    }, true);
+  }
+  /** When the press of this click began; null for a key or a screen reader, which click without one. */
+  private pressed(e: MouseEvent): number | null {
+    return e.detail === 0 || performance.now() - this.downAt > 3000 ? null : this.downAt;
+  }
+  /** Another screen has just come up: the rest of a double tap must not press what is on it. */
+  newScreen(): void {
+    this.quietTill = performance.now() + QUIET_MS;
   }
 
   /**
@@ -177,11 +200,7 @@ export class Ui {
     e.classList.remove('k-arm');
     void e.offsetWidth;
     e.classList.add('k-arm');
-    return (ev) => {
-      const now = performance.now();
-      // a key or a screen reader clicks without a press
-      return (ev.detail === 0 || now - this.downAt > 3000 ? now : this.downAt) >= from;
-    };
+    return (ev) => (this.pressed(ev) ?? performance.now()) >= from;
   }
 
   resize(W: number, H: number, safeTop: number, topZone: number): void {

@@ -4,7 +4,7 @@ import { Portraits, type FilmSource } from '../art/portraits';
 import { bootGame, GAME, isDebug, type App, type AudioManifest, type Booted, type FrameInfo, type Game, type GameRect, type PointerHandlers } from '../shell';
 import { botMove } from '../sim/bots';
 import { CFG, GIFTS, LEADERS, rng, STAKES, TWISTS } from '../sim/core';
-import { Book, type Tab } from './book';
+import { Book, type Tab, whoFirst } from './book';
 import { Director } from './director';
 import { GiftArt } from './giftart';
 import { full, giftText, spoken } from './gifts';
@@ -181,6 +181,8 @@ class Kororin implements Game {
     const { save } = this.app, { data } = save;
     if (!data.done) return null;
     this.earn();
+    // while the page loads nobody waits for a frame, and the title comes up complete
+    if (!this.app.started) this.pics.now('faces');
     this.home = new Home({
       save: data, pics: this.pics, today: () => this.daily(), write: () => void save.write(), book: () => this.openBook(),
       play: (how) => {
@@ -192,11 +194,20 @@ class Kororin implements Game {
     box.append(logo());
     this.home.el.prepend(box.firstChild!);
     this.app.viewport.root.classList.add('k-home-on');
+    void this.foresee(this.home);
     queueMicrotask(() => {
       this.home?.el.parentElement?.classList.add('k-athome');
       this.fitHome();
     });
     return this.home;
+  }
+  /** What a tap on the home may open: the pictures of the book, one sheet after the other. */
+  private async foresee(home: Home): Promise<void> {
+    const { pics, app } = this;
+    for (const step of [() => pics.prepare('faces'), () => pics.prepare('items', whoFirst(app.save.data.wear)), () => pics.prepare('lands')]) {
+      await step();
+      if (this.home !== home) return;
+    }
   }
   /** The cast of the title stands between the logo and the panel. */
   private fitHome(): void {
@@ -218,8 +229,10 @@ class Kororin implements Game {
     this.show.leave();
     this.app.save.write();
     const h = this.makeHome();
-    if (h) this.app.viewport.root.append(h.el);
-    else this.play('new'); // nothing to choose yet
+    if (h) {
+      this.app.viewport.root.append(h.el);
+      this.newScreen();
+    } else this.play('new'); // nothing to choose yet
   }
   /** What was earned in a run that is not over, or by an older version, is owned before anybody looks. */
   private earn(): void {
@@ -240,10 +253,15 @@ class Kororin implements Game {
         this.book = null;
         save.write();
         this.home?.dressed();
+        this.newScreen();
       },
     }, tab);
     this.app.viewport.root.append(this.book.el);
+    this.newScreen();
   }
+  /** Shown now, and not a redraw of the same. */
+  newScreen = (): void => this.ui.newScreen();
+  onResume = this.newScreen;
   private shot(o: ResultCard): Shot {
     const { plan, S } = this.show, first = this.view.king?.v ?? S.isl.star;
     const lead = plan.leader ? leaderName(plan.leader) : null;
@@ -603,8 +621,11 @@ function cannotPlay(): void {
   document.body.append(box);
 }
 
+/** 「ほんとうに？」 has to be read before it can be answered. */
+const SURE_MS = 600;
 function pauseScreen(app: App<SaveData>): HTMLElement {
   const box = document.createElement('div'), g = kororin(), d = app.save.data;
+  g.newScreen();
   box.className = 'k-pause';
   box.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('button')) e.stopPropagation();
@@ -662,15 +683,16 @@ function pauseScreen(app: App<SaveData>): HTMLElement {
     row.append(b);
   }
   const again = document.createElement('button');
-  let sure = false;
+  let asked = 0;
   again.type = 'button';
   again.innerHTML = '<b>はじめから</b>やりなおす';
   again.addEventListener('click', () => {
-    if (!sure) {
-      sure = true;
+    if (!asked) {
+      asked = performance.now();
       again.innerHTML = '<b>ほんとうに？</b>もういちど おす';
       return;
     }
+    if (performance.now() - asked < SURE_MS) return; // the same double tap is no answer
     app.resume();
     g.restart();
   });

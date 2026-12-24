@@ -1,7 +1,7 @@
 /** What once went wrong around the home, the pause and the first look, so that it cannot come back. */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import game from '../game.config.json' with { type: 'json' };
-import { open, setHidden, startGame, watchProblems } from './helpers';
+import { calm, open, setHidden, startGame, test, watchProblems } from './helpers';
 
 interface State { phase: string; ready: boolean; cmds: number; island: number; bank: number; reached: number; goal: number; lit: number[]; plan: { mode: string; day: string | null }; ui: { shown: number; word: string | null } }
 type Dbg = { state(): State; act(c: unknown): boolean; step(n: number): void; freeze(b: boolean): void; jump(n: number, o?: object): void; play(o: object): void; home(): void; edit(o: object): void; start(s: number, n: number): void; save(): { got: string[]; stamps: string[]; dayRun: { day: string } | null }; advise(p: string): unknown; book(): void };
@@ -119,6 +119,7 @@ test('a new flag is chosen for the player, said once, and one tap goes back; eve
   }, 0);
   await page.waitForTimeout(700);
   await page.getByRole('button', { name: 'ホーム' }).tap();
+  await calm(page);
   await expect(line).toBeVisible();
   await expect(best).toHaveText('はた 2：はじめて！');
   await page.getByRole('button', { name: 'はたを へらす' }).tap();
@@ -132,16 +133,20 @@ test('a new flag is chosen for the player, said once, and one tap goes back; eve
   await expect(line).toHaveCount(0);
 });
 
+/** Counts from now on how often the page waits for pixels of the GPU. */
+const countWaits = (page: Page): Promise<unknown> => page.addInitScript(() => {
+  const w = window as unknown as { waits: number }, p = WebGL2RenderingContext.prototype, old = p.readPixels as (...a: unknown[]) => void;
+  w.waits = 0;
+  p.readPixels = function (this: WebGL2RenderingContext, ...a: unknown[]) {
+    if (typeof a[6] !== 'number') w.waits++; // into memory of the page, not into a buffer of the GPU
+    old.apply(this, a);
+  } as typeof p.readPixels;
+});
+const noWaits = (page: Page): Promise<unknown> => page.evaluate(() => ((window as unknown as { waits: number }).waits = 0));
+const waitsOf = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { waits: number }).waits);
 test('no picture makes a frame wait for the GPU on the way to the home, into a new run and to the map', async ({ page }) => {
   await saved(page, played);
-  await page.addInitScript(() => {
-    const w = window as unknown as { waits: number }, p = WebGL2RenderingContext.prototype, old = p.readPixels as (...a: unknown[]) => void;
-    w.waits = 0;
-    p.readPixels = function (this: WebGL2RenderingContext, ...a: unknown[]) {
-      if (typeof a[6] !== 'number') w.waits++; // into memory of the page, not into a buffer of the GPU
-      old.apply(this, a);
-    } as typeof p.readPixels;
-  });
+  await countWaits(page);
   await open(page);
   await startGame(page);
   await run(page, (d) => {
@@ -153,10 +158,9 @@ test('no picture makes a frame wait for the GPU on the way to the home, into a n
     d.freeze(false);
   }, 0);
   await page.waitForTimeout(3000);
-  const zero = (): Promise<unknown> => page.evaluate(() => ((window as unknown as { waits: number }).waits = 0));
-  const waits = (): Promise<number> => page.evaluate(() => (window as unknown as { waits: number }).waits);
-  await zero();
+  await noWaits(page);
   await page.getByRole('button', { name: 'ホーム' }).tap();
+  await calm(page);
   await expect(page.locator('.k-home .leaders img').first()).toBeVisible();
   await page.locator('[data-play=new]').tap();
   await expect.poll(async () => (await state(page)).ready).toBe(true);
@@ -174,14 +178,16 @@ test('no picture makes a frame wait for the GPU on the way to the home, into a n
   }, 0);
   await expect(page.locator('.k-isle img.land').first()).toBeVisible();
   expect(await page.locator('.k-isle img.land').first().evaluate((e: HTMLImageElement) => e.src.length)).toBeGreaterThan(2000);
-  expect(await waits()).toBe(0);
+  expect(await waitsOf(page)).toBe(0);
 });
 
 test('coming back to the open picture book or share picture shows the resume screen, and the book is still there', async ({ page }) => {
   await open(page);
   await startGame(page);
   await run(page, (d, p) => { d.edit(p); d.home(); }, played);
+  await calm(page);
   await page.getByRole('button', { name: 'ずかん' }).tap();
+  await calm(page);
   const middle = (): Promise<string> => page.evaluate(() => {
     const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2)!;
     return e.closest('.gs-resume') ? 'resume' : e.closest('.k-book') ? 'book' : e.closest('.k-shot') ? 'shot' : e.className;
@@ -190,7 +196,9 @@ test('coming back to the open picture book or share picture shows the resume scr
   await setHidden(page, true);
   await setHidden(page, false);
   expect(await middle()).toBe('resume');
+  await calm(page);
   await page.getByText('タップで さいかい').tap();
+  await calm(page);
   expect(await middle()).toBe('book');
   // the share picture, in a browser that cannot share
   await page.evaluate(() => {
@@ -212,7 +220,9 @@ test('what was earned is owned before anybody looks: no "あと 0"', async ({ pa
   expect((await run(page, (d) => d.save(), 0)).got).toContain('hanakazari');
   await startGame(page);
   await run(page, (d) => { d.edit({ pops: [502, 0, 0, 0, 0, 0] }); d.home(); }, 0);
+  await calm(page);
   await page.getByRole('button', { name: 'ずかん' }).tap();
+  await calm(page);
   expect((await run(page, (d) => d.save(), 0)).got).toContain('muffler');
   await expect(page.locator('.k-book')).not.toContainText('あと 0');
   for (const cell of await page.locator('.k-book .cell.lock').all()) {
@@ -230,7 +240,9 @@ test('an island of the day begun before midnight can be finished after it', asyn
   await run(page, (d) => d.act(d.advise('lit:random')), 0);
   await page.clock.setFixedTime(new Date(2026, 11, 25, 0, 1));
   await page.getByRole('button', { name: 'とめる' }).tap();
+  await calm(page);
   await page.locator('.k-pause').getByRole('button', { name: 'ホーム' }).tap();
+  await calm(page);
   const day = page.locator('.k-home .day');
   await expect(day).toContainText('12がつ 24にち');
   await expect(day).toContainText('つづき');
@@ -254,6 +266,7 @@ test('an island of the day begun before midnight can be finished after it', asyn
   expect((await run(page, (d) => d.save(), 0)).stamps).toEqual(['2026-12-24']);
   await page.waitForTimeout(700);
   await page.getByRole('button', { name: 'ホーム' }).tap();
+  await calm(page);
   await expect(day).toContainText('12がつ 25にち');
   await expect(day).toContainText('あそぶ');
 });
@@ -355,4 +368,200 @@ test('before the script has come the page says that it is loading', async ({ pag
   expect(await page.locator('meta[property="og:url"]').getAttribute('content')).toBe(url);
   for (const m of ['meta[property="og:image"]', 'meta[name="twitter:image"]']) expect(await page.locator(m).getAttribute('content')).toBe(`${url}social-card.png`);
   expect(problems()).toEqual([]);
+});
+
+for (const wait of [0, 3000]) {
+  test(`the picture book opens without waiting for the GPU, ${wait ? "after a while" : "at once"}`, async ({ page }) => {
+    await countWaits(page);
+    await saved(page, { ...played, wear: ['', '', 'ribon', '', '', ''] });
+    await open(page);
+    await page.waitForTimeout(wait);
+    await noWaits(page);
+    const there = async (n: number): Promise<void> => {
+      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.k-book .grid img')].filter((i) => i.src.length > 500).length), { timeout: 2000 }).toBe(n);
+      expect(await page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.k-book .who img')].filter((i) => i.src.length > 500).length)).toBe(n === 28 ? 6 : 0);
+    };
+    await page.getByRole('button', { name: 'ずかん' }).tap();
+    await expect(page.locator('.k-book .cell')).toHaveCount(28);
+    await expect(page.locator('.k-book .who .on img')).toHaveAttribute('alt', 'にゃん');
+    await there(28);
+    await calm(page);
+    const first = await page.locator('.k-book [data-item=ribon] img').getAttribute('src');
+    await page.locator('.k-book .who button').nth(4).tap();
+    await there(28);
+    expect(await page.locator('.k-book [data-item=ribon] img').getAttribute('src')).not.toBe(first);
+    // dressed: the face at the top follows
+    const face = page.locator('.k-book .who button img').nth(4), bare = await face.getAttribute('src');
+    await page.locator('.k-book [data-item=ribon]').tap();
+    await expect.poll(() => face.getAttribute('src')).not.toBe(bare);
+    await page.locator('.k-book [data-tab=lands]').tap();
+    await there(6);
+    await page.locator('.k-book [data-tab=cast]').tap();
+    expect(await waitsOf(page)).toBe(0);
+  });
+}
+
+// ---------------------------------------------------------------- double taps
+
+interface At { x: number; y: number }
+/** Two taps; `ms` lies between their beginnings. */
+const twice = async (page: Page, at: At, ms: number): Promise<void> => {
+  const t = Date.now();
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForTimeout(Math.max(0, ms - (Date.now() - t)));
+  await page.touchscreen.tap(at.x, at.y);
+};
+const middleOf = async (page: Page, q: string): Promise<At> => {
+  const b = (await page.locator(q).first().boundingBox())!;
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
+/** Play until the phase is reached. */
+const reach = async (page: Page, phase: string): Promise<void> => {
+  await run(page, (d, to) => {
+    d.freeze(true);
+    if (to === 'over') {
+      d.jump(6, { seed: 5 });
+      d.step(120);
+      d.act({ type: 'throw', slot: 1, cell: 19 });
+    } else d.play({ seed: 4, map: true });
+    for (let i = 0; i < 9000 && d.state().phase !== to; i++) {
+      const s = d.state() as unknown as { phase: string; ready: boolean; rolling: boolean; board: number[]; lit: number[] };
+      if (s.phase === 'gift') d.act({ type: 'gift', i: 0 });
+      else if (s.phase === 'play' && s.ready && !s.rolling) d.act(to === 'miss' ? { type: 'throw', slot: 1, cell: s.board.findIndex((v, k) => v >= 0 && !s.lit.includes(k)) } : d.advise('plan:match'));
+      d.step(5);
+    }
+    d.step(60);
+    d.freeze(false);
+  }, phase);
+  expect((await state(page)).phase).toBe(phase);
+};
+
+for (const [phase, target] of [['gift', '.k-card'], ['map', '.k-isle'], ['miss', '.k-sheet button'], ['over', '.k-sheet button.pink'], ['over', '.k-homebtn']] as const) {
+  test(`a double tap that closes the resume screen presses nothing under it: ${phase} ${target}`, async ({ page }) => {
+    await open(page);
+    await startGame(page);
+    await reach(page, phase);
+    await page.waitForTimeout(800);
+    const before = await state(page);
+    for (const ms of [130, 300]) {
+      await setHidden(page, true);
+      await setHidden(page, false);
+      await calm(page);
+      // a place on the button that is no button of the pause screen
+      const at = await page.evaluate((q) => {
+        for (const e of document.querySelectorAll(q)) {
+          const b = e.getBoundingClientRect();
+          for (let i = 1; i < 10; i++) for (let k = 1; k < 10; k++) {
+            const x = b.x + (b.width * i) / 10, y = b.y + (b.height * k) / 10, hits = document.elementsFromPoint(x, y);
+            if (hits[0]!.closest('.gs-resume') && !hits[0]!.closest('button') && hits.some((h) => e.contains(h))) return { x, y };
+          }
+        }
+        return null;
+      }, target);
+      expect(at, 'a place to tap').not.toBeNull();
+      await twice(page, at!, ms);
+      await expect(page.locator('.gs-resume')).toHaveCount(0);
+      expect(await state(page)).toMatchObject({ phase, cmds: before.cmds, island: before.island });
+      await expect(page.locator('.k-home')).toHaveCount(0);
+      if (ms < 300) continue;
+      await page.waitForTimeout(600);
+      await page.touchscreen.tap(at!.x, at!.y);
+      await expect.poll(async () => (await state(page)).phase).not.toBe(phase);
+    }
+  });
+}
+
+test('a double tap on ずかん opens the book, on もどる closes it; on ホーム of the result it goes home', async ({ page }) => {
+  await saved(page, played);
+  await open(page);
+  const book = page.locator('.k-book'), gate = page.locator('.gs-start-gate');
+  const both = async (): Promise<void> => {
+    for (const ms of [130, 300]) {
+      await twice(page, await middleOf(page, '.k-bookbtn'), ms);
+      await expect(book).toHaveCount(1);
+      await calm(page);
+      await twice(page, await middleOf(page, '.k-book .k-round'), ms);
+      await expect(book).toHaveCount(0);
+      await expect(page.locator('.k-home')).toBeVisible();
+      await calm(page);
+    }
+  };
+  await both();
+  // the rest of a double tap on a button that would start a run does not reach the gate either
+  const play = await middleOf(page, '[data-play=day]');
+  await page.locator('.k-bookbtn').tap();
+  await calm(page);
+  await page.locator('.k-book .k-round').tap();
+  await page.touchscreen.tap(play.x, play.y);
+  await expect(gate).toHaveCount(1);
+  await calm(page);
+  await startGame(page);
+  for (const ms of [130, 300]) {
+    await reach(page, 'over');
+    await page.waitForTimeout(800);
+    await run(page, (d) => d.edit({ fresh: ['ribon'] }), 0);
+    await twice(page, await middleOf(page, '.k-homebtn'), ms);
+    await expect(page.locator('.k-home')).toBeVisible();
+    await expect(book).toHaveCount(0);
+    await calm(page);
+    await expect(page.locator('.k-bookbtn .k-new')).toBeVisible();
+    if (ms < 300) await page.locator('[data-play=new]').tap();
+  }
+  await both();
+  await page.locator('[data-play=new]').tap();
+  await expect.poll(async () => (await state(page)).ready).toBe(true);
+});
+
+for (const how of ['day', 'new']) {
+  test(`the first tap of a returning player starts the run and the sound: ${how}`, async ({ page }) => {
+    await saved(page, played);
+    await open(page);
+    await page.locator(`[data-play=${how}]`).tap();
+    await expect(page.locator('.gs-start-gate')).toHaveCount(0);
+    expect((await state(page)).plan.mode).toBe(how === 'day' ? 'day' : 'free');
+    await expect.poll(() => page.evaluate(() => (window.__dbg!.audio() as { state: string }).state)).toBe('running');
+  });
+}
+
+test('a double tap on はじめから does not throw the run away; an answer after a look does', async ({ page }) => {
+  await open(page);
+  await startGame(page);
+  await run(page, (d) => { d.freeze(true); d.jump(3, { seed: 5 }); d.step(120); d.act(d.advise('lit:random')); d.step(200); d.freeze(false); }, 0);
+  const before = await state(page), again = page.locator('.k-pause .row button').last();
+  expect(before).toMatchObject({ island: 2 });
+  for (const ms of [130, 300]) {
+    await page.getByRole('button', { name: 'とめる' }).tap();
+    await calm(page);
+    await expect(again).toContainText('はじめから');
+    await twice(page, await middleOf(page, '.k-pause .row button:last-child'), ms);
+    await expect(again).toContainText('ほんとうに？');
+    expect(await state(page)).toMatchObject({ island: 2, cmds: before.cmds });
+    if (ms < 300) {
+      await page.getByText('タップで さいかい').tap();
+      await calm(page);
+    }
+  }
+  await page.waitForTimeout(700);
+  await again.tap();
+  await expect(page.locator('.gs-resume')).toHaveCount(0);
+  expect(await state(page)).toMatchObject({ island: 0, cmds: 0 });
+});
+
+test('every headline of the result fits its line at 320', async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith('375x549'), 'brings its own size');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open(page);
+  await startGame(page);
+  await reach(page, 'over');
+  const wide = await page.evaluate(() => {
+    const head = document.querySelector<HTMLElement>('.k-sheet .head')!, out: string[] = [];
+    head.querySelector('.stars')!.textContent = '★★★★★';
+    for (const gap of ['', '.08em']) for (const words of ['あと ちょっと だったね！', 'はんぶん こえたよ！', 'つぎは もっと いける！', 'おうさまの おまつり！']) {
+      head.style.letterSpacing = gap;
+      head.firstChild!.textContent = words;
+      if (head.scrollWidth > head.clientWidth) out.push(`${words} ${gap}: ${head.scrollWidth} > ${head.clientWidth}`);
+    }
+    return out;
+  });
+  expect(wide).toEqual([]);
 });

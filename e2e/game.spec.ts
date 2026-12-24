@@ -1,6 +1,6 @@
 /** The game on the production build, played with real pointer input at the three phone sizes. */
-import { expect, test, type Page } from '@playwright/test';
-import { open, START, startGame, watchProblems } from './helpers';
+import { expect, type Page } from '@playwright/test';
+import { calm, open, START, startGame, test, watchProblems } from './helpers';
 
 interface State {
   phase: string; corePhase: string; ready: boolean; rolling: boolean; island: number; hearts: number; seed: number; board: number[]; hand: number[]; petals: number[]; bank: number; reached: number; goal: number;
@@ -348,6 +348,7 @@ test('the words on the buttons of the pause screen can be tapped', async ({ page
   await startGame(page);
   await page.locator('.gs-hud .gs-btn').nth(1).tap();
   await expect(page.getByText('あそびかた')).toBeVisible();
+  await calm(page);
   for (let i = 0; i < 3; i++) {
     const b = (await page.locator('.k-pause button b').nth(i).boundingBox())!;
     await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);

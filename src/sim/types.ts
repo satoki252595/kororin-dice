@@ -70,6 +70,8 @@ export interface Config {
   /** The last throw of an island counts this many times; without it once. */
   last?: number;
   noPrime?: boolean;
+  /** What flag 1 makes of the goals; without it as the ladder says. */
+  stakeStep?: number;
   /** Stake ladder. */
   rocks?: number;
   offerN?: number;

@@ -1,6 +1,6 @@
 /** Home, leaders, map, island of the day, picture book and share picture, with real taps. */
-import { expect, test, type Page } from '@playwright/test';
-import { open, startGame, watchProblems } from './helpers';
+import { expect, type Page } from '@playwright/test';
+import { calm, open, startGame, test, watchProblems } from './helpers';
 
 interface State { phase: string; corePhase: string; ready: boolean; seed: number; cmds: number; island: number; twist: { id: string } | null; theme: string; leader: string | null; map: { twist: string }[]; plan: { mode: string; map: boolean; stake: number; day: string | null; leader: string | null }; score: number; goal: number }
 type Dbg = { state(): State; act(c: unknown): boolean; step(n: number): void; freeze(b: boolean): void; jump(n: number, o?: object): void; play(o: object): void; home(): void; edit(o: object): void; save(): { got: string[]; wear: string[]; best: number; stamps: string[]; done: number; run: object | null; dayRun: object | null }; grant(ids: string[]): void; advise(p: string): unknown; sharing(): boolean };
@@ -62,6 +62,7 @@ test('from the first result to the home, a leader, and a run with a map', async 
   await onPage(page, '.k-sheet button, .k-homebtn');
   await onPage(page, '.k-sheet, .k-newitem', 34);
   await page.getByRole('button', { name: 'ホーム' }).tap();
+  await calm(page);
   await expect(page.locator('.k-home')).toBeVisible();
   await onPage(page, '.k-home button', 40);
   await expect(page.getByRole('button', { name: 'とめる' })).toBeHidden();
@@ -101,12 +102,15 @@ test('the island of the day has a run of its own; the other run waits', async ({
   await open(page, '&day=2026-12-24');
   await startGame(page);
   await run(page, (d, p) => { d.edit(p); d.home(); }, played);
+  await calm(page);
   await page.getByRole('button', { name: 'しまへ でかける' }).tap();
   await expect.poll(async () => (await state(page)).ready).toBe(true);
   await run(page, (d) => d.act(d.advise('lit:random')), 0);
   const own = await state(page);
   await page.getByRole('button', { name: 'とめる' }).tap();
+  await calm(page);
   await page.locator('.k-pause').getByRole('button', { name: 'ホーム' }).tap();
+  await calm(page);
   await expect(page.getByText('こおりの こは まわらない')).toBeVisible();
   await page.locator('[data-play=day]').tap();
   await expect.poll(async () => (await state(page)).ready).toBe(true);
@@ -114,6 +118,7 @@ test('the island of the day has a run of its own; the other run waits', async ({
   await toResult(page, { mode: 'day', day: '2026-12-24' });
   await expect(page.getByText('スタンプ +1')).toBeVisible();
   await page.getByRole('button', { name: 'ホーム' }).tap();
+  await calm(page);
   await expect(page.getByText('スタンプ 1こ')).toBeVisible();
   await page.getByRole('button', { name: 'つづきから' }).tap();
   // its one throw may have cleared the island: then it goes on at the gifts
@@ -125,7 +130,9 @@ test('the picture book dresses an animal, and it stays dressed', async ({ page }
   await open(page);
   await startGame(page);
   await run(page, (d, p) => { d.edit(p); d.home(); }, played);
+  await calm(page);
   await page.getByRole('button', { name: 'ずかん' }).tap();
+  await calm(page);
   await onPage(page, '.k-book .tabs button, .k-book .who button, .k-book .top button');
   await page.locator('.k-book .who button').nth(1).tap();
   await page.locator('[data-item=ribon]').tap();
@@ -137,6 +144,7 @@ test('the picture book dresses an animal, and it stays dressed', async ({ page }
     await onPage(page, '.k-book .foot', 20);
   }
   await page.getByRole('button', { name: 'もどる' }).tap();
+  await calm(page);
   await page.reload();
   await page.waitForFunction(() => window.__dbg);
   expect((await run(page, (d) => d.save(), 0)).wear).toEqual(['', 'ribon', '', '', '', '']);
@@ -144,7 +152,9 @@ test('the picture book dresses an animal, and it stays dressed', async ({ page }
   await expect(page.locator('.k-home')).toBeVisible();
   // the picture book can be opened before any game has started, and the gate stays
   await page.getByRole('button', { name: 'ずかん' }).tap();
+  await calm(page);
   await page.getByRole('button', { name: 'もどる' }).tap();
+  await calm(page);
   await expect(page.locator('.gs-start-gate')).toHaveCount(1);
 });
 

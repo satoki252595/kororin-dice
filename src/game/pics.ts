@@ -6,6 +6,12 @@ import type { View } from './view';
 const LAND = 220, HEAD = 128, ITEM = 104;
 const CAST = [0, 1, 2, 3, 4, 5].map((v) => ({ v }));
 
+/** Stands in an image until its picture has come. */
+const NONE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+/** All 28 accessories on one animal, seven in a row. */
+const dressed = (v: number): { v: number; id: string }[] => ITEMS.map((i) => ({ v, id: i.id }));
+export type Sheet = 'faces' | 'lands' | 'items';
+
 export class Pics {
   private readonly view: View;
   private lands: string[] = [];
@@ -14,6 +20,8 @@ export class Pics {
   private worn: string[] = [];
   private wornFor = '';
   private readonly busy = new Set<string>();
+  /** Images on a screen whose picture is still being made. */
+  private waiting = new Set<HTMLImageElement>();
 
   constructor(view: View) {
     this.view = view;
@@ -34,7 +42,7 @@ export class Pics {
       }
     }
   }
-  /** From the pixels of the GPU, one picture in each turn of the page. */
+  /** From the pixels of the GPU, a few milliseconds of work in each turn of the page. */
   private async slowly(raw: Raw, size: number): Promise<string[]> {
     const rest = (): Promise<unknown> => new Promise((r) => setTimeout(r, 20)), cv = document.createElement('canvas'), out: string[] = [];
     cv.width = raw.w;
@@ -42,21 +50,31 @@ export class Pics {
     const data = new ImageData(upright(raw), raw.w, raw.h);
     await rest();
     cv.getContext('2d')!.putImageData(data, 0, 0);
+    let t = performance.now();
     for (const one of this.cuts(cv, size)) {
       out.push(one);
+      if (performance.now() - t < 5) continue;
       await rest();
+      t = performance.now();
     }
     return out;
   }
-  /** Take the pictures of the home (faces) or of the map (islets) before somebody looks. */
-  async prepare(what: 'faces' | 'lands'): Promise<void> {
-    const { view } = this, key = view.wardrobe.on.join();
-    if (this.busy.has(what) || (what === 'faces' ? key === this.wornFor && this.worn.length : this.lands.length)) return;
-    this.busy.add(what);
+  private has(what: Sheet, v: number): boolean {
+    if (what === 'faces') return this.worn.length > 0 && this.wornFor === this.view.wardrobe.on.join();
+    return what === 'lands' ? this.lands.length > 0 : this.sheets.get(v)?.length === ITEMS.length;
+  }
+  /** Take a sheet of pictures before somebody looks, or while they do: no frame waits for it. `v` = the animal of the items. */
+  async prepare(what: Sheet, v = 0): Promise<void> {
+    const { view } = this, key = view.wardrobe.on.join(), name = what + v;
+    if (this.busy.has(name) || this.has(what, v)) return;
+    this.busy.add(name);
     try {
       if (what === 'lands') {
         const lands = await this.slowly(await view.landsLater(LAND), LAND);
         if (!this.lands.length) this.lands = lands;
+      } else if (what === 'items') {
+        const all = await this.slowly(await view.headsLater(dressed(v), 7, ITEM), ITEM);
+        this.sheets.set(v, all);
       } else {
         const worn = await this.slowly(await view.headsLater(CAST, 6, HEAD), HEAD);
         // dressed anew in the meantime: these are old pictures
@@ -66,19 +84,47 @@ export class Pics {
         }
       }
     } catch {
-      // then they are taken when they are needed
+      // then all at once, with one long frame
+      try {
+        if (this.waiting.size) this.now(what, v);
+      } catch {
+        this.waiting.clear(); // no picture at all: the cells stay as they are
+      }
     }
-    this.busy.delete(what);
+    this.busy.delete(name);
+    const list = [...this.waiting];
+    this.waiting.clear();
+    for (const img of list) if (img.isConnected) this.put(img);
+  }
+  /** The same at once: the page waits for the GPU. Only while nobody plays. */
+  now(what: Sheet, v = 0): void {
+    if (this.has(what, v)) return;
+    if (what === 'faces') this.face(v);
+    else if (what === 'lands') this.land(v);
+    else this.sheets.set(v, this.cut(this.view.heads(dressed(v), 7, ITEM), ITEM));
+  }
+  /** Sets every `<img data-pic="faces:2">` (also `lands:3`, `items:0:ribon`): now, or as soon as its picture has come. */
+  fill(root: HTMLElement): void {
+    for (const img of root.querySelectorAll<HTMLImageElement>('img[data-pic]')) this.put(img);
+  }
+  private put(img: HTMLImageElement): void {
+    const [what, n, id] = img.dataset.pic!.split(':') as [Sheet, string, string?], v = Number(n);
+    // faces in the clothes of a moment ago are better than none
+    const src = what === 'faces' ? this.worn[v] : what === 'lands' ? this.lands[v] : this.sheets.get(v)?.[ITEMS.findIndex((i) => i.id === id)];
+    img.src = src || NONE;
+    const sheet = what === 'items' ? v : 0;
+    if (this.has(what, sheet)) return;
+    this.waiting.add(img);
+    void this.prepare(what, sheet);
   }
   /** The islet of an island picture (index in THEMES). */
   land(theme: number): string {
     if (!this.lands.length) this.lands = this.cut(this.view.lands(LAND), LAND);
     return this.lands[theme] ?? '';
   }
-  /** One animal with one accessory. The picture book takes all of them at once, the result only the one it shows. */
-  item(v: number, id: string, all = false): string {
-    let s = this.sheets.get(v);
-    if (!s && all) this.sheets.set(v, (s = this.cut(this.view.items(v, ITEM), ITEM)));
+  /** One animal with one accessory, for the result: only the one it shows. */
+  item(v: number, id: string): string {
+    const s = this.sheets.get(v);
     if (s) return s[ITEMS.findIndex((i) => i.id === id)] ?? '';
     const key = `${v}${id}`;
     let one = this.ones.get(key);
